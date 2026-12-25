@@ -1,6 +1,6 @@
 ---
 title: "工具強化畫面直接自動抽取"
-status: Ready-to-review
+status: Reviewed
 created: 2026-12-25
 doc_type: change
 last_reviewed: 2026-12-25
@@ -183,3 +183,7 @@ Task 1 (carry state) -> Task 2 (direct entry) -> Task 3 (upgrade + extract)
   - 證據：`src/managers/affix_manager.py:192-201` 未抽中時回傳 `"affix": None`，素材已扣、槽位保持空的。僅一格未抽中時 `committed` 也有 1 筆。
   - 證據：`docs/discord/ui-renderer.md` 結果表只寫「至少執行一格」顯示 `✨ 抽到 {n} 個詞條`。以筆數計算時，玩家沒抽到詞條也會看到「抽到 1 個詞條」。
   - 修正：`docs/discord/ui-renderer.md` 定義 `{n}` 為 `affix` 非空的筆數。Task 2 的 AC 加一條：最後一格未抽中時，`{n}` 不計入該格。
+
+## Review Issues
+
+無
