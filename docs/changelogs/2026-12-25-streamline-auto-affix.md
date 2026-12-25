@@ -144,7 +144,7 @@ Task 1 (carry state) -> Task 2 (direct entry) -> Task 3 (upgrade + extract)
   - AC: `affix_extract:`、`extract_affix:`、`back_to_affix:` 的 handler 與註冊已刪除。檢查：`grep -rn "affix_extract:\|\"extract_affix:\|back_to_affix" src/ tests/` 無命中。
   - AC: `tests/test_discord_commands.py` 內斷言畫面沒有 `extract_affix` 按鈕的檢查改為斷言詞條管理只有兩個按鈕；`TestAffixHandlerNotification` 的 docstring 只描述 `clear_affix`。
   - AC: 從自動抽取畫面返回工具強化時撤銷該玩家尚未使用的確認。`test_returning_to_affix_management_invalidates_pending_confirmation` 與 `test_navigation_invalidation_is_per_user` 改用 renderer 輸出的 `back_to_gear:` ID，保留原斷言。
-- [ ] Task 3: 強化+抽取（`src/cogs/ui_renderer.py`、`src/cogs/actions.py`；tests: `tests/test_discord_commands.py`）
+- [x] Task 3: 強化+抽取（`src/cogs/ui_renderer.py`、`src/cogs/actions.py`；tests: `tests/test_discord_commands.py`）
   - AC: `🔁 強化+抽取` 位於第一列按鈕的第三個，停用條件見 `docs/discord/ui-renderer.md`。
   - AC: 未達上限時依模式與次數強化。強化後到達上限才抽取；沒到達時不抽取、不扣抽取素材，結果區顯示未抽取。
   - AC: 已達上限時不呼叫 `attempt_upgrade`，直接抽取；模式與次數未選定也可執行。

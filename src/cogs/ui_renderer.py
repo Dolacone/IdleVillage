@@ -730,6 +730,7 @@ def build_gear_components(
     materials: int = 0,
     count: str | None = None,
     ax: str = EMPTY_EXTRACT_CODE,
+    universal_materials: int = 0,
 ) -> list:
     bonus_pct = math.floor(get_env_float("GEAR_BONUS_PER_LEVEL") * 100)
 
@@ -769,6 +770,14 @@ def build_gear_components(
     _c = count or "none"
     occupied_slots = {a.get("slot_index") for a in (affixes or []) if 0 <= a.get("slot_index", -1) < max_slots}
     has_empty_slot = any(slot not in occupied_slots for slot in range(max_slots))
+    extract_state = decode_extract_code(ax)
+    if gear_type is None or extract_state is None or None in extract_state:
+        combo_disabled = True
+    elif player_gear.get(gear_type, 0) < gear_cap:
+        combo_disabled = not can_attempt or mode is None or count is None
+    else:
+        source_enough = materials >= 1 if extract_state[2] == "tool" else universal_materials >= 5
+        combo_disabled = not has_empty_slot or not source_enough
 
     rows = [
         disnake.ui.ActionRow(
@@ -804,6 +813,12 @@ def build_gear_components(
                 style=disnake.ButtonStyle.success,
                 custom_id=f"open_auto_affix:{_gt}:{_m}:{_c}:{ax}",
                 disabled=not has_empty_slot,
+            ),
+            disnake.ui.Button(
+                label="🔁 強化+抽取",
+                style=disnake.ButtonStyle.success,
+                custom_id=f"upgrade_and_extract:{_gt}:{_m}:{_c}:{ax}",
+                disabled=combo_disabled,
             ),
         ),
         disnake.ui.ActionRow(

@@ -3512,12 +3512,12 @@ class TestPreserveAffixState(DatabaseTestCase):
         rows = build_gear_components(
             "gathering", "normal", True, self._player_gear(), 50, materials=3, max_slots=2, count="1",
         )
-        self.assertEqual([c.label for c in rows[3].children], ["🎲 強化工具", "✨ 自動抽取"])
+        self.assertEqual([c.label for c in rows[3].children], ["🎲 強化工具", "✨ 自動抽取", "🔁 強化+抽取"])
         self.assertEqual([c.label for c in rows[4].children], ["🔮 詞條管理", "🩸 獻祭素材", "← 返回"])
         rows = build_gear_components(None, None, False, self._player_gear(), 50)
         disabled = {c.label: c.disabled for row in rows[3:] for c in row.children}
         self.assertEqual(disabled, {
-            "🎲 強化工具": True, "✨ 自動抽取": True, "🔮 詞條管理": True, "🩸 獻祭素材": True, "← 返回": False,
+            "🎲 強化工具": True, "✨ 自動抽取": True, "🔁 強化+抽取": True, "🔮 詞條管理": True, "🩸 獻祭素材": True, "← 返回": False,
         })
 
     def test_gear_embed_renders_extract_result_separately_from_upgrade_result(self):
@@ -4454,6 +4454,223 @@ class TestExtractConditionCode(DatabaseTestCase):
         kwargs = inter.edit_original_response.call_args.kwargs
         self.assertIn("抽取設定：任意 3+ ｜ 工具素材 ｜ 所有空格", kwargs["embed"].description)
         self.assertIn("attempt_upgrade:gathering:risky:inf:a3ta", self._ids(kwargs["components"]))
+
+
+class TestUpgradeAndExtractButton(unittest.TestCase):
+    """The 強化+抽取 button is third in row one and follows the documented disabled conditions."""
+
+    def setUp(self):
+        for k, v in ALL_TEST_ENV.items():
+            os.environ[k] = v
+
+    def _button(self, *, level, cap, can_attempt=True, mode="normal", count="1", ax="a1to",
+                max_slots=2, affixes=(), materials=10, universal=0):
+        from cogs.ui_renderer import build_gear_components
+
+        rows = build_gear_components(
+            "research", mode, can_attempt, {"research": level}, cap, affixes=list(affixes),
+            max_slots=max_slots, materials=materials, count=count, ax=ax, universal_materials=universal,
+        )
+        return rows, next(c for r in rows for c in r.children if c.custom_id.startswith("upgrade_and_extract:"))
+
+    def test_third_button_of_first_button_row_with_carried_state(self):
+        rows, button = self._button(level=4, cap=5, mode="risky", count="5", ax="a3ua")
+        self.assertIs(rows[3].children[2], button)
+        self.assertEqual(button.label, "🔁 強化+抽取")
+        self.assertEqual(button.custom_id, "upgrade_and_extract:research:risky:5:a3ua")
+
+    def test_below_cap_follows_upgrade_button_conditions(self):
+        self.assertFalse(self._button(level=4, cap=5)[1].disabled)
+        self.assertTrue(self._button(level=4, cap=5, can_attempt=False)[1].disabled)
+        self.assertTrue(self._button(level=4, cap=5, mode=None)[1].disabled)
+        self.assertTrue(self._button(level=4, cap=5, count=None)[1].disabled)
+
+    def test_below_cap_ignores_empty_slot_and_extraction_material(self):
+        self.assertFalse(self._button(level=4, cap=5, max_slots=0, materials=0, ax="a1ua")[1].disabled)
+
+    def test_at_cap_needs_empty_slot_and_enough_selected_material(self):
+        self.assertFalse(self._button(level=5, cap=5, can_attempt=False, mode=None, count=None)[1].disabled)
+        full = [{"slot_index": 0}, {"slot_index": 1}]
+        self.assertTrue(self._button(level=5, cap=5, affixes=full)[1].disabled)
+        self.assertTrue(self._button(level=5, cap=5, max_slots=0)[1].disabled)
+        self.assertTrue(self._button(level=5, cap=5, materials=0)[1].disabled)
+        self.assertFalse(self._button(level=5, cap=5, materials=1)[1].disabled)
+
+    def test_at_cap_universal_source_needs_five(self):
+        self.assertTrue(self._button(level=5, cap=5, ax="a1ua", materials=99, universal=4)[1].disabled)
+        self.assertFalse(self._button(level=5, cap=5, ax="a1ua", materials=0, universal=5)[1].disabled)
+
+    def test_incomplete_extraction_conditions_disable_button(self):
+        for ax in ("----", "a1t-", "a1-o", "a-to", "-1to"):
+            self.assertTrue(self._button(level=4, cap=5, ax=ax)[1].disabled, ax)
+            self.assertTrue(self._button(level=5, cap=5, ax=ax)[1].disabled, ax)
+
+    def test_route_prefix_is_registered(self):
+        from cogs.actions import _is_own_button
+
+        self.assertTrue(_is_own_button("upgrade_and_extract:research:none:none:a1to"))
+
+
+class TestUpgradeAndExtractHandler(DatabaseTestCase):
+    """upgrade_and_extract runs the real managers against the test database."""
+
+    async def _setup(self, *, level, cap, tool=20, universal=0, affix_slots=()):
+        from database.schema import get_connection
+        from core.utils import dt_str
+
+        now = dt_str(datetime.now(timezone.utc))
+        async with get_connection() as db:
+            await db.execute(
+                "INSERT INTO players (user_id, created_at, updated_at, ap_full_time, materials_research, materials_universal, gear_research) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                ("12345", now, now, now, tool, universal, level),
+            )
+            await db.execute("UPDATE buildings SET level=? WHERE building_type='research_lab'", (cap,))
+            for slot in affix_slots:
+                await db.execute(
+                    "INSERT INTO gear_affixes (user_id, gear_type, slot_index, affix_type, value) VALUES ('12345', 'research', ?, 'efficiency', 1)",
+                    (slot,),
+                )
+            await db.commit()
+
+    def _cog(self):
+        from cogs.actions import ActionsCog
+
+        bot = MagicMock()
+        bot.get_channel.return_value.send = AsyncMock()
+        return ActionsCog(bot), bot.get_channel.return_value.send
+
+    def _inter(self, cid):
+        inter = MagicMock()
+        inter.guild_id = int(ALL_TEST_ENV["DISCORD_GUILD_ID"])
+        inter.user.id = 12345
+        inter.user.display_name = "TestUser"
+        inter.component.custom_id = cid
+        inter.response.defer = AsyncMock()
+        inter.edit_original_response = AsyncMock()
+        return inter
+
+    async def _click(self, cog, cid, *, upgrade_roll=0.0):
+        inter = self._inter(cid)
+        with patch("cogs.actions.gear_manager.random.random", return_value=upgrade_roll), patch(
+            "cogs.actions.affix_manager.random.choice", return_value="efficiency"
+        ), patch("cogs.actions.affix_manager.random.randint", return_value=3):
+            await cog.on_button_click(inter)
+        return inter
+
+    @staticmethod
+    def _description(inter):
+        return inter.edit_original_response.call_args.kwargs["embed"].description
+
+    async def _row(self, sql):
+        from database.schema import get_connection
+
+        async with get_connection() as db:
+            return await (await db.execute(sql)).fetchall()
+
+    async def test_reaching_cap_then_extracts_with_upgrade_event_first(self):
+        await self._setup(level=4, cap=5)
+        cog, sent = self._cog()
+        with patch("cogs.actions.notification.dispatch_events", new=AsyncMock()) as dispatch:
+            inter = await self._click(cog, "upgrade_and_extract:research:normal:1:a1to")
+        self.assertEqual([c.args[1][0]["type"] for c in dispatch.await_args_list], ["gear_success", "affix_auto_extracted"])
+        self.assertEqual(await self._row("SELECT gear_research, materials_research FROM players"), [(5, 14)])
+        self.assertEqual(await self._row("SELECT slot_index, affix_type, value FROM gear_affixes"), [(0, "efficiency", 3)])
+        self.assertIn("✨ 抽到 1 個詞條", self._description(inter))
+
+    async def test_reaching_cap_sends_real_notifications_in_order(self):
+        await self._setup(level=4, cap=5)
+        cog, sent = self._cog()
+        await self._click(cog, "upgrade_and_extract:research:normal:1:a1to")
+        texts = [c.args[0] for c in sent.call_args_list]
+        self.assertEqual(len(texts), 2)
+        self.assertNotIn("抽到詞條", texts[0])
+        self.assertIn("抽到詞條", texts[1])
+
+    async def test_cap_not_reached_skips_extraction_and_spends_no_extraction_material(self):
+        await self._setup(level=5, cap=10)
+        cog, sent = self._cog()
+        with patch("cogs.actions.notification.dispatch_events", new=AsyncMock()) as dispatch:
+            inter = await self._click(cog, "upgrade_and_extract:research:normal:1:a1to")
+        self.assertEqual([c.args[1][0]["type"] for c in dispatch.await_args_list], ["gear_success"])
+        self.assertEqual(await self._row("SELECT gear_research, materials_research FROM players"), [(6, 14)])
+        self.assertEqual(await self._row("SELECT * FROM gear_affixes"), [])
+        self.assertIn("尚未強化到頂，未抽取", self._description(inter))
+
+    async def test_failed_upgrade_below_cap_does_not_extract(self):
+        await self._setup(level=5, cap=10)
+        cog, _ = self._cog()
+        inter = await self._click(cog, "upgrade_and_extract:research:normal:1:a1to", upgrade_roll=0.999)
+        self.assertEqual(await self._row("SELECT gear_research FROM players"), [(5,)])
+        self.assertEqual(await self._row("SELECT * FROM gear_affixes"), [])
+        self.assertIn("尚未強化到頂，未抽取", self._description(inter))
+
+    async def test_already_at_cap_extracts_without_upgrading_even_with_none_state(self):
+        await self._setup(level=5, cap=5)
+        cog, _ = self._cog()
+        with patch("cogs.actions.gear_manager.attempt_upgrade", new=AsyncMock()) as upgrade:
+            inter = await self._click(cog, "upgrade_and_extract:research:none:none:a1to")
+        upgrade.assert_not_awaited()
+        self.assertEqual(await self._row("SELECT gear_research, materials_research FROM players"), [(5, 19)])
+        self.assertEqual(len(await self._row("SELECT * FROM gear_affixes")), 1)
+        self.assertIn("✨ 抽到 1 個詞條", self._description(inter))
+
+    async def test_all_scope_at_cap_fills_every_empty_slot(self):
+        await self._setup(level=10, cap=10)
+        cog, _ = self._cog()
+        await self._click(cog, "upgrade_and_extract:research:none:none:a1ta")
+        self.assertEqual(len(await self._row("SELECT * FROM gear_affixes")), 2)
+
+    async def test_incomplete_conditions_run_nothing(self):
+        await self._setup(level=5, cap=5)
+        cog, sent = self._cog()
+        with patch("cogs.actions.gear_manager.attempt_upgrade", new=AsyncMock()) as upgrade:
+            inter = await self._click(cog, "upgrade_and_extract:research:normal:1:a1t-")
+        upgrade.assert_not_awaited()
+        sent.assert_not_awaited()
+        self.assertEqual(await self._row("SELECT materials_research FROM players"), [(20,)])
+        self.assertEqual(await self._row("SELECT * FROM gear_affixes"), [])
+        self.assertIsNotNone(inter.edit_original_response.call_args.kwargs["embed"])
+
+    async def test_below_cap_with_unset_mode_or_count_runs_nothing(self):
+        await self._setup(level=4, cap=5)
+        cog, sent = self._cog()
+        for cid in ("upgrade_and_extract:research:none:1:a1to", "upgrade_and_extract:research:normal:none:a1to"):
+            await self._click(cog, cid)
+        sent.assert_not_awaited()
+        self.assertEqual(await self._row("SELECT gear_research, materials_research FROM players"), [(4, 20)])
+
+    async def test_no_empty_slot_shows_status_and_spends_nothing(self):
+        await self._setup(level=5, cap=5, affix_slots=(0,))
+        cog, sent = self._cog()
+        inter = await self._click(cog, "upgrade_and_extract:research:none:none:a1to")
+        sent.assert_not_awaited()
+        self.assertEqual(await self._row("SELECT materials_research FROM players"), [(20,)])
+        self.assertIn("沒有空槽，未抽取", self._description(inter))
+
+    async def test_extraction_error_on_first_slot_shows_error_and_changes_nothing(self):
+        await self._setup(level=5, cap=5, tool=0)
+        cog, sent = self._cog()
+        inter = await self._click(cog, "upgrade_and_extract:research:none:none:a1to")
+        sent.assert_not_awaited()
+        self.assertEqual(await self._row("SELECT * FROM gear_affixes"), [])
+        self.assertIn("⚠️ 抽取失敗，素材與詞條未變更。", self._description(inter))
+
+    async def test_extraction_error_after_upgrade_keeps_upgrade_and_its_event(self):
+        await self._setup(level=4, cap=5, tool=5)
+        cog, sent = self._cog()
+        inter = await self._click(cog, "upgrade_and_extract:research:normal:1:a1to")
+        self.assertEqual(await self._row("SELECT gear_research FROM players"), [(5,)])
+        self.assertEqual(sent.await_count, 1)
+        self.assertIn("⚠️ 抽取失敗", self._description(inter))
+
+    async def test_malformed_ids_are_ignored(self):
+        await self._setup(level=5, cap=5)
+        cog, sent = self._cog()
+        for cid in ("upgrade_and_extract:research:none:none", "upgrade_and_extract:bogus:none:none:a1to",
+                    "upgrade_and_extract:research:none:none:a1"):
+            inter = await self._click(cog, cid)
+            inter.response.defer.assert_not_awaited()
+        sent.assert_not_awaited()
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ from database.schema import get_connection
 from managers import affix_manager, auto_tool_manager, building_manager, gear_manager, player_manager, trial_manager
 
 _OWN_BUTTONS = frozenset({"burst_execute", "open_gear_upgrade", "open_trial_start", "open_auto_tool", "back_to_main"})
-_OWN_BUTTON_PREFIXES = ("confirm_action:", "attempt_upgrade:", "clear_affix:", "sacrifice_material:", "open_affix_mgmt:", "affix_clear:", "back_to_gear:", "auto_tool_confirm:", "trial_target_page:", "open_auto_affix:", "auto_affix_run:")
+_OWN_BUTTON_PREFIXES = ("confirm_action:", "attempt_upgrade:", "clear_affix:", "sacrifice_material:", "open_affix_mgmt:", "affix_clear:", "back_to_gear:", "auto_tool_confirm:", "trial_target_page:", "open_auto_affix:", "auto_affix_run:", "upgrade_and_extract:")
 _OWN_DROPDOWNS = frozenset({"action_select", "building_target_select", "trial_target_select"})
 _OWN_DROPDOWN_PREFIXES = ("gear_type_select:", "affix_gear_select:", "upgrade_mode_select:", "upgrade_count_select:", "affix_slot_select:", "auto_tool_type_select:", "auto_tool_target_select:", "auto_tool_add_select:", "auto_tool_sub_select:", "auto_affix_target:", "auto_affix_value:", "auto_affix_material:", "auto_affix_scope:")
 _OWN_MODAL_PREFIXES = ("modal_sacrifice:",)
@@ -266,11 +266,170 @@ class ActionsCog(commands.Cog):
         components = build_gear_components(
             gear_type, mode, upgrade_info["can_attempt"], player_gear, upgrade_info["gear_cap"],
             affixes=affixes, max_slots=max_slots, materials=upgrade_info["materials"], count=count, ax=ax,
+            universal_materials=upgrade_info["universal_materials"],
         )
         if respond is not None:
             await respond(embed=embed, components=components)
         else:
             await inter.edit_original_response(embed=embed, components=components)
+
+    async def _run_upgrade_batch(
+        self, inter, user_id: str, gear_type: str, mode: str, count: str
+    ) -> dict | None:
+        max_attempts = None if count == "inf" else int(count)
+        committed: list[dict] = []
+        first_error: dict | None = None
+        while max_attempts is None or len(committed) < max_attempts:
+            try:
+                async with get_connection() as db:
+                    attempt = await gear_manager.attempt_upgrade(
+                        db, user_id, gear_type, datetime.now(timezone.utc), mode=mode
+                    )
+                    await db.commit()
+            except Exception as exc:
+                if not committed:
+                    first_error = {"success": False, "new_level": 0, "rate": 0.0, "error": str(exc)}
+                break
+            committed.append(attempt)
+
+        if first_error is not None:
+            result = first_error
+        else:
+            result = committed[-1] if committed else None
+        if committed:
+            if count == "1":
+                last = committed[0]
+                if last.get("success"):
+                    gear_event = {
+                        "type": "gear_success",
+                        "user_display_name": inter.user.display_name,
+                        "gear_type": gear_type,
+                        "current_level": last.get("current_level", 0),
+                        "target_level": last.get("new_level", last.get("current_level", 0) + 1),
+                        "failure_count": last.get("pity_before", 0),
+                        "mode": last.get("mode", "normal"),
+                    }
+                else:
+                    gear_event = {
+                        "type": "gear_fail",
+                        "user_display_name": inter.user.display_name,
+                        "gear_type": gear_type,
+                        "current_level": last.get("current_level", 0),
+                        "target_level": last.get("target_level", last.get("current_level", 0) + 1),
+                        "failure_count": last.get("pity_after", 0),
+                        "mode": last.get("mode", "normal"),
+                    }
+            else:
+                gear_event = {
+                    "type": "gear_batch",
+                    "user_display_name": inter.user.display_name,
+                    "gear_type": gear_type,
+                    "mode": mode,
+                    "results": [
+                        {
+                            "success": bool(r.get("success")),
+                            "current_level": r.get("current_level", 0),
+                            "target_level": (
+                                r.get("new_level", r.get("current_level", 0) + 1)
+                                if r.get("success")
+                                else r.get("target_level", r.get("current_level", 0) + 1)
+                            ),
+                            "failure_count": (
+                                r.get("pity_before", 0) if r.get("success") else r.get("pity_after", 0)
+                            ),
+                        }
+                        for r in committed
+                    ],
+                }
+            await notification.dispatch_events(self.bot, [gear_event])
+        return result
+
+    async def _run_extract_batch(
+        self, inter, user_id: str, gear: str, target: str, min_value: int, source: str, scope: str,
+        expected_slot: int | None,
+    ) -> tuple[list[dict], str | None]:
+        committed: list[dict] = []
+        error = None
+        next_slot: int | None = expected_slot
+        while True:
+            try:
+                async with get_connection() as db:
+                    try:
+                        gear_level = await player_manager.get_gear_level(db, user_id, gear)
+                        if next_slot is None:
+                            slots = affix_manager.slot_count(gear_level)
+                            filled = {a["slot_index"] for a in await affix_manager.get_affixes(db, user_id, gear)}
+                            next_slot = next((i for i in range(slots) if i not in filled), None)
+                            if next_slot is None:
+                                break
+                        result = await affix_manager.auto_extract_affix(
+                            db, user_id, gear, gear_level, datetime.now(timezone.utc),
+                            target_affix_type=target if target != "any" else None,
+                            min_value=min_value, material_source=source, expected_slot=next_slot,
+                        )
+                        await db.commit()
+                    except Exception:
+                        await db.rollback()
+                        raise
+            except Exception:
+                if not committed:
+                    error = "⚠️ 抽取失敗，素材與詞條未變更。"
+                break
+            committed.append(result)
+            if scope == "one" or not result.get("affix"):
+                break
+            next_slot = None
+        if committed:
+            if scope == "one":
+                event = {
+                    "type": "affix_auto_extracted",
+                    "user_display_name": inter.user.display_name,
+                    "gear_type": gear,
+                    **committed[0],
+                }
+            else:
+                event = {
+                    "type": "affix_auto_batch",
+                    "user_display_name": inter.user.display_name,
+                    "gear_type": gear,
+                    "material_source": source,
+                    "results": [
+                        {"affix": r.get("affix"), "attempts": r.get("attempts", 0),
+                         "material_spent": r.get("material_spent", 0)}
+                        for r in committed
+                    ],
+                }
+            await notification.dispatch_events(self.bot, [event])
+        return committed, error
+
+    async def _run_upgrade_and_extract(self, inter, user_id: str, gear_type: str, mode, count, ax: str) -> None:
+        target, min_value, source, scope = decode_extract_code(ax)
+        async with get_connection() as db:
+            level = await player_manager.get_gear_level(db, user_id, gear_type)
+            cap = await building_manager.get_level(db, "research_lab")
+        if None in (target, min_value, source, scope) or (level < cap and (mode is None or count is None)):
+            await self._render_gear(inter, gear_type, mode=mode, count=count, ax=ax)
+            return
+        result = None
+        if level < cap:
+            result = await self._run_upgrade_batch(inter, user_id, gear_type, mode, count)
+            async with get_connection() as db:
+                level = await player_manager.get_gear_level(db, user_id, gear_type)
+        if level < cap:
+            extract_result = {"status": "not_capped"}
+        else:
+            committed, error = await self._run_extract_batch(
+                inter, user_id, gear_type, target, min_value, source, scope, None
+            )
+            if error:
+                extract_result = {"status": "error"}
+            elif not committed:
+                extract_result = {"status": "no_slot"}
+            else:
+                extract_result = {"status": "filled", "n": sum(1 for r in committed if r.get("affix"))}
+        await self._render_gear(
+            inter, gear_type, mode=mode, count=count, result=result, ax=ax, extract_result=extract_result,
+        )
 
     async def _render_affix(
         self, inter, gear_type: str | None, *, selected_group: tuple[str, int] | None = None,
@@ -576,72 +735,7 @@ class ActionsCog(commands.Cog):
                 return
             ax = parts[4]
             await inter.response.defer()
-            max_attempts = None if count == "inf" else int(count)
-            committed: list[dict] = []
-            first_error: dict | None = None
-            while max_attempts is None or len(committed) < max_attempts:
-                try:
-                    async with get_connection() as db:
-                        attempt = await gear_manager.attempt_upgrade(
-                            db, user_id, gear_type, datetime.now(timezone.utc), mode=mode
-                        )
-                        await db.commit()
-                except Exception as exc:
-                    if not committed:
-                        first_error = {"success": False, "new_level": 0, "rate": 0.0, "error": str(exc)}
-                    break
-                committed.append(attempt)
-
-            if first_error is not None:
-                result = first_error
-            else:
-                result = committed[-1] if committed else None
-            if committed:
-                if count == "1":
-                    last = committed[0]
-                    if last.get("success"):
-                        gear_event = {
-                            "type": "gear_success",
-                            "user_display_name": inter.user.display_name,
-                            "gear_type": gear_type,
-                            "current_level": last.get("current_level", 0),
-                            "target_level": last.get("new_level", last.get("current_level", 0) + 1),
-                            "failure_count": last.get("pity_before", 0),
-                            "mode": last.get("mode", "normal"),
-                        }
-                    else:
-                        gear_event = {
-                            "type": "gear_fail",
-                            "user_display_name": inter.user.display_name,
-                            "gear_type": gear_type,
-                            "current_level": last.get("current_level", 0),
-                            "target_level": last.get("target_level", last.get("current_level", 0) + 1),
-                            "failure_count": last.get("pity_after", 0),
-                            "mode": last.get("mode", "normal"),
-                        }
-                else:
-                    gear_event = {
-                        "type": "gear_batch",
-                        "user_display_name": inter.user.display_name,
-                        "gear_type": gear_type,
-                        "mode": mode,
-                        "results": [
-                            {
-                                "success": bool(r.get("success")),
-                                "current_level": r.get("current_level", 0),
-                                "target_level": (
-                                    r.get("new_level", r.get("current_level", 0) + 1)
-                                    if r.get("success")
-                                    else r.get("target_level", r.get("current_level", 0) + 1)
-                                ),
-                                "failure_count": (
-                                    r.get("pity_before", 0) if r.get("success") else r.get("pity_after", 0)
-                                ),
-                            }
-                            for r in committed
-                        ],
-                    }
-                await notification.dispatch_events(self.bot, [gear_event])
+            result = await self._run_upgrade_batch(inter, user_id, gear_type, mode, count)
             await self._render_gear(inter, gear_type, mode=mode, count=count, result=result, ax=ax)
 
         elif cid.startswith("clear_affix:"):
@@ -678,6 +772,14 @@ class ActionsCog(commands.Cog):
                 inter, None if parts[1] == "none" else parts[1], target_affix_type=target,
                 min_value=min_value, material_source=source, scope=scope, mode=state[0], count=state[1],
             )
+
+        elif cid.startswith("upgrade_and_extract:"):
+            parts = cid.split(":")
+            state = _parse_gear_state(parts[2], parts[3], parts[4]) if len(parts) == 5 else None
+            if parts[1] not in _VALID_GEAR_TYPES or state is None:
+                return
+            await inter.response.defer()
+            await self._run_upgrade_and_extract(inter, user_id, parts[1], *state)
 
         elif cid.startswith("auto_affix_run:"):
             registered_id = self._auto_affix_confirmations.get(user_id)
@@ -718,64 +820,15 @@ class ActionsCog(commands.Cog):
                 )
                 return
             await inter.response.defer()
-            committed: list[dict] = []
-            error = None
-            next_slot: int | None = expected_slot
-            while True:
-                try:
-                    async with get_connection() as db:
-                        try:
-                            gear_level = await player_manager.get_gear_level(db, user_id, gear)
-                            if next_slot is None:
-                                slots = affix_manager.slot_count(gear_level)
-                                filled = {a["slot_index"] for a in await affix_manager.get_affixes(db, user_id, gear)}
-                                next_slot = next((i for i in range(slots) if i not in filled), None)
-                                if next_slot is None:
-                                    break
-                            result = await affix_manager.auto_extract_affix(
-                                db, user_id, gear, gear_level, datetime.now(timezone.utc),
-                                target_affix_type=target if target != "any" else None,
-                                min_value=int(value), material_source=source, expected_slot=next_slot,
-                            )
-                            await db.commit()
-                        except Exception:
-                            await db.rollback()
-                            raise
-                except Exception:
-                    if not committed:
-                        error = "⚠️ 抽取失敗，素材與詞條未變更。"
-                    break
-                committed.append(result)
-                if scope == "one" or not result.get("affix"):
-                    break
-                next_slot = None
+            committed, error = await self._run_extract_batch(
+                inter, user_id, gear, target, int(value), source, scope, expected_slot
+            )
             if error:
                 await self._render_auto_affix(
                     inter, gear, target_affix_type=target, min_value=int(value),
                     material_source=source, scope=scope, error=error, mode=mode, count=count,
                 )
                 return
-            if committed:
-                if scope == "one":
-                    event = {
-                        "type": "affix_auto_extracted",
-                        "user_display_name": inter.user.display_name,
-                        "gear_type": gear,
-                        **committed[0],
-                    }
-                else:
-                    event = {
-                        "type": "affix_auto_batch",
-                        "user_display_name": inter.user.display_name,
-                        "gear_type": gear,
-                        "material_source": source,
-                        "results": [
-                            {"affix": r.get("affix"), "attempts": r.get("attempts", 0),
-                             "material_spent": r.get("material_spent", 0)}
-                            for r in committed
-                        ],
-                    }
-                await notification.dispatch_events(self.bot, [event])
             await self._render_gear(
                 inter, gear, mode=mode, count=count,
                 ax=encode_extract_code(target, int(value), source, scope),
