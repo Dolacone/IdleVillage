@@ -1,6 +1,6 @@
 ---
 title: "工具強化畫面直接自動抽取"
-status: Ready-to-implement
+status: Ready-to-review
 created: 2026-12-25
 doc_type: change
 last_reviewed: 2026-12-25
