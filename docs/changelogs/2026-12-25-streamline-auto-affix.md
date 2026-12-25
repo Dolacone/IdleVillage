@@ -154,7 +154,7 @@ Task 1 (carry state) -> Task 2 (direct entry) -> Task 3 (upgrade + extract)
 - [x] Task 4: 刪除 `extract_affix` 與 `AFFIX_EXTRACT_COST`（`src/managers/affix_manager.py`、`src/core/config.py`；另改 `.env.example`、`tests/support.py`、`tests/test_affix_manager.py`）
   - AC: `grep -rnw "extract_affix\|AFFIX_EXTRACT_COST" src tests .env.example` 無命中。
   - AC: 以 `extract_affix` 準備資料的 `clear_affix` 等測試改用其他方式準備資料並保留原斷言；只刪除驗證 `extract_affix` 本身的測試。
-- [ ] Task 5: 刪除 `affix_extracted` 通知事件（`src/core/notification.py`；tests: `tests/test_discord_notifications.py`）
+- [x] Task 5: 刪除 `affix_extracted` 通知事件（`src/core/notification.py`；tests: `tests/test_discord_notifications.py`）
   - AC: `grep -rnw "affix_extracted" src tests` 無命中。
   - AC: `affix_cleared` 的通知文字不變。
 

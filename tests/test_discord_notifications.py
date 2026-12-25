@@ -1177,19 +1177,6 @@ class TestGearUpgradeEventDispatch(unittest.TestCase):
 class TestAffixNotificationSign(unittest.TestCase):
     """Affix notifications use the shared four-character labels and always show a + sign, including cycle_time_reduce."""
 
-    def test_cycle_time_reduce_affix_extracted_uses_plus_sign(self):
-        from core.notification import _format_event
-        ev = {
-            "type": "affix_extracted",
-            "user_display_name": "Alice",
-            "gear_type": "gathering",
-            "affix_type": "cycle_time_reduce",
-            "value": 5,
-        }
-        text = _format_event(ev)
-        self.assertIn("抽到詞條：週期縮短（+5%）", text)
-        self.assertNotIn("-5%", text)
-
     def test_cycle_time_reduce_affix_cleared_uses_plus_sign(self):
         from core.notification import _format_event
         ev = {
@@ -1206,14 +1193,14 @@ class TestAffixNotificationSign(unittest.TestCase):
     def test_positive_affix_still_uses_plus_sign(self):
         from core.notification import _format_event
         ev = {
-            "type": "affix_extracted",
+            "type": "affix_cleared",
             "user_display_name": "Carol",
             "gear_type": "gathering",
             "affix_type": "upgrade_success",
             "value": 5,
         }
         text = _format_event(ev)
-        self.assertIn("抽到詞條：強化成功（+5%）", text)
+        self.assertIn("清除詞條：強化成功（+5%）", text)
 
     def test_notification_labels_are_the_renderer_labels(self):
         import core.notification as notification
@@ -1222,7 +1209,7 @@ class TestAffixNotificationSign(unittest.TestCase):
         from core.notification import _format_event
         for affix_type, label in ui_renderer.AFFIX_TYPE_LABELS.items():
             text = _format_event({
-                "type": "affix_extracted", "user_display_name": "A", "gear_type": "gathering",
+                "type": "affix_cleared", "user_display_name": "A", "gear_type": "gathering",
                 "affix_type": affix_type, "value": 2,
             })
             self.assertIn(f"{label}（+2%）", text)
