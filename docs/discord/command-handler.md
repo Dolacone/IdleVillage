@@ -1,7 +1,7 @@
 ---
 title: "Module: command-handler"
 doc_type: module
-last_reviewed: 2026-11-24
+last_reviewed: 2026-12-25
 source_paths:
   - src/cogs/actions.py
   - src/cogs/general.py
@@ -55,34 +55,56 @@ source_paths:
 ### 工具強化子選單
 | 元件 ID | 觸發條件 | 處理邏輯 |
 | :--- | :--- | :--- |
-| `gear_type_select:{mode}:{count}` | 選擇工具類型 | 更新強化預覽資訊，保留強化模式與執行次數 |
-| `upgrade_mode_select:{gear_type}:{count}` | 選擇強化模式（標準 / 墊檔 / 鐵齒） | 更新成本預覽與成功率顯示，保留執行次數；`{gear_type}` 為 `none` 時重繪未選工具類型的子選單 |
-| `upgrade_count_select:{gear_type}:{mode}` | 選擇執行次數（1 / 5 / 10 / 20 / 無限） | 重繪子選單，保留強化模式；`{gear_type}` 為 `none` 時重繪未選工具類型的子選單 |
-| `attempt_upgrade:{gear_type}:{mode}:{count}` | 點擊強化 | 重複呼叫 `gear-manager.attempt_upgrade(db, user_id, gear_type, now, mode)`，每次獨立 commit；達到次數或 raise 任何例外時停止，強化失敗不中斷，`inf` 只在 raise 時停止。次數 1 發送 `gear_success`/`gear_fail`，其他次數在至少一次 commit 後發送一則 `gear_batch`。顯示最後一次成功執行的結果；第一次就 raise 時顯示錯誤 |
-| `sacrifice_material:{gear_type}:{mode}:{count}` | 點擊獻祭素材 | 開啟獻祭 Modal（`modal_sacrifice:{gear_type}:{mode}:{count}`） |
-| `modal_sacrifice:{gear_type}:{mode}:{count}` | 送出獻祭數量 | 呼叫 `gear-manager.sacrifice_material`，重繪子選單並保留強化模式與執行次數 |
-| `open_affix_mgmt:{gear_type}:{mode}:{count}` | 點擊詞條管理 | 切到獨立詞條管理畫面；實際開啟時不預設選中工具類型 |
+| `gear_type_select:{mode}:{count}:{ax}` | 選擇工具類型 | 更新強化預覽資訊，保留強化模式、執行次數與抽取條件 |
+| `upgrade_mode_select:{gear_type}:{count}:{ax}` | 選擇強化模式（標準 / 墊檔 / 鐵齒） | 更新成本預覽與成功率顯示，保留執行次數與抽取條件；`{gear_type}` 為 `none` 時重繪未選工具類型的子選單 |
+| `upgrade_count_select:{gear_type}:{mode}:{ax}` | 選擇執行次數（1 / 5 / 10 / 20 / 無限） | 重繪子選單，保留強化模式與抽取條件；`{gear_type}` 為 `none` 時重繪未選工具類型的子選單 |
+| `attempt_upgrade:{gear_type}:{mode}:{count}:{ax}` | 點擊強化 | 重複呼叫 `gear-manager.attempt_upgrade(db, user_id, gear_type, now, mode)`，每次獨立 commit；達到次數或 raise 任何例外時停止，強化失敗不中斷，`inf` 只在 raise 時停止。次數 1 發送 `gear_success`/`gear_fail`，其他次數在至少一次 commit 後發送一則 `gear_batch`。顯示最後一次成功執行的結果；第一次就 raise 時顯示錯誤 |
+| `open_auto_affix:{gear_type}:{mode}:{count}:{ax}` | 點擊自動抽取 | 切到自動抽取設定畫面，帶入目前工具與 `{ax}` 的條件 |
+| `upgrade_and_extract:{gear_type}:{mode}:{count}:{ax}` | 點擊強化+抽取 | 重讀工具等級與等級上限。未達上限時執行與 `attempt_upgrade` 相同的批次，再重讀一次。已達上限時以 `{ax}` 執行與 `auto_affix_run` 相同的批次，從當下第一個空槽開始；仍未達上限時不抽取。強化與抽取各發送既有事件，先強化後抽取。`{ax}` 不完整，或未達上限且模式或次數為 `none` 時，只重繪子選單 |
+| `sacrifice_material:{gear_type}:{mode}:{count}:{ax}` | 點擊獻祭素材 | 開啟獻祭 Modal（`modal_sacrifice:{gear_type}:{mode}:{count}:{ax}`） |
+| `modal_sacrifice:{gear_type}:{mode}:{count}:{ax}` | 送出獻祭數量 | 呼叫 `gear-manager.sacrifice_material`，重繪子選單並保留強化模式、執行次數與抽取條件 |
+| `open_affix_mgmt:{gear_type}:{mode}:{count}:{ax}` | 點擊詞條管理 | 切到獨立詞條管理畫面，選中目前的工具 |
 | `back_to_main` | 點擊返回 | 重新渲染主介面 |
+
+從主介面開啟工具強化子選單時，工具、模式、次數與抽取條件都是未選定。
+
+### 抽取條件代碼
+
+`{ax}` 固定 4 字元，依序為目標效果、目標數值、花費素材、抽取數量。未選定的欄位為 `-`，全部未選定為 `----`。長度或字元不合法時忽略該互動。
+
+| 位置 | 欄位 | 代碼 |
+| :--- | :--- | :--- |
+| 1 | 目標效果 | `a` 任意、`e` `efficiency`、`m` `material_drop`、`s` `upgrade_success`、`r` `upgrade_material_refund`、`c` `cycle_time_reduce` |
+| 2 | 目標數值 | `1` - `5` |
+| 3 | 花費素材 | `t` 工具素材、`u` 萬能素材 |
+| 4 | 抽取數量 | `o` 僅一格、`a` 所有空格 |
+
+例如 `a3ta` 為任意、3+、工具素材、所有空格。
 
 ### 詞條管理畫面
 
-詞條管理與自動抽取畫面的元件 ID 結尾都帶工具強化的 `:{mode}:{count}`（未選為 `none`）。handler 原樣傳給下一個畫面；值不合法時忽略該互動。下表省略此結尾。
+元件 ID 結尾都帶工具強化的 `:{mode}:{count}:{ax}`（模式與次數未選為 `none`）。handler 原樣傳給下一個畫面；值不合法時忽略該互動。下表省略此結尾。
 
 | 元件 ID | 觸發條件 | 處理邏輯 |
 | :--- | :--- | :--- |
 | `affix_gear_select` | 選擇工具類型 | 重新渲染詞條管理畫面，載入該工具的槽位與現有詞條 |
 | `affix_slot_select:{gear_type}` | 選擇要清除的詞條分組 | 選項值 `{affix_type}:{value}` 須為合法類型與 1-5 整數，否則忽略；重新渲染詞條管理畫面，將該分組標記為待清除 |
-| `affix_extract:{gear_type}` | 點擊抽取詞條 | 消耗 `AFFIX_EXTRACT_COST` 個素材（先扣對應素材，不足由萬能素材補足），隨機填入第一個空槽 |
 | `affix_clear:{gear_type}:{affix_type}:{value}` | 點擊清除詞條 | 類型不在合法類型或數值不是 1-5 整數時（含 `none:none` 與舊格式）忽略；否則在該工具現存詞條中找出符合分組、槽號最大的一條，消耗 `AFFIX_CLEAR_COST` 個素材（先扣對應素材，不足由萬能素材補足）並清除；分組已不存在時不清除、只重新渲染 |
-| `back_to_gear:{gear_type}` | 點擊返回 | 回到工具強化子選單，保留強化模式與執行次數 |
-| `open_auto_affix:{gear_type}` | 開啟自動抽取 | 載入等級、槽位與兩類素材持有量 |
+| `back_to_gear:{gear_type}` | 點擊返回 | 回到工具強化子選單，保留強化模式、執行次數與抽取條件 |
+
+### 自動抽取設定畫面
+
+元件 ID 結尾都帶工具強化的 `:{mode}:{count}`（未選為 `none`）。handler 原樣傳給下一個畫面；值不合法時忽略該互動。下表省略此結尾。
+
+| 元件 ID | 觸發條件 | 處理邏輯 |
+| :--- | :--- | :--- |
 | `auto_affix_target/value/material/scope:{gear}:{target}:{value}:{source}:{scope}` | 選擇設定 | 替換所選欄位並保留其他設定 |
-| `auto_affix_run:{gear}:{target}:{value}:{source}:{scope}:{expected_slot}:{token}` | 確認批次 | 比對玩家目前完整確認 ID 並先消耗，再驗證目標槽與呼叫 affix-manager。`one` 抽一格，提交後發送 `affix_auto_extracted`。`all` 逐格呼叫，每格獨立 commit，下一格重讀第一個空槽；沒有空槽、該格未抽中或 manager raise 時停止，已完成的格子保留，發送一則 `affix_auto_batch` |
-| `back_to_affix:{gear_type}` | 返回詞條管理 | 返回詞條管理畫面 |
+| `auto_affix_run:{gear}:{target}:{value}:{source}:{scope}:{expected_slot}:{token}` | 確認批次 | 比對玩家目前完整確認 ID 並先消耗，再驗證目標槽與呼叫 affix-manager。`one` 抽一格，提交後發送 `affix_auto_extracted`。`all` 逐格呼叫，每格獨立 commit，下一格重讀第一個空槽；沒有空槽、該格未抽中或 manager raise 時停止，已完成的格子保留，發送一則 `affix_auto_batch`。完成後回到工具強化子選單並顯示抽取結果；第一格就 raise 時留在設定畫面並顯示錯誤 |
+| `back_to_gear` | 點擊返回 | 格式與行為同詞條管理畫面的 `back_to_gear`，`{ax}` 為目前選擇的條件 |
 
 ### 自動抽取確認
 
-每次設定畫面渲染都產生 8 字元 URL-safe token，並將 renderer 輸出的完整確認 ID 存入該玩家目前確認表。確認 ID 必須符合 `auto_affix_run:{gear}:{target}:{value}:{source}:{scope}:{expected_slot}:{token}:{mode}:{count}` 且與玩家目前 ID 完全相同。handler 在第一次 await 前消耗 ID。重複、過期、跨玩家或欄位被改寫的 ID 只 defer 並返回。返回詞條管理、主介面、其他識別介面、送出設定選單、modal 或重新呼叫 `/idlevillage` 時，handler 在第一次 await 前撤銷該玩家尚未使用的確認。有效 ID 還須包含非負整數 `expected_slot`。目標槽過期與素材不足時回滾並重新渲染新 ID。Manager 在抽選完成後才開啟寫入交易；handler 提交成功後才 dispatch 通知事件，事件類型見路由表 `auto_affix_run` 列。
+每次設定畫面渲染都產生 8 字元 URL-safe token，並將 renderer 輸出的完整確認 ID 存入該玩家目前確認表。確認 ID 必須符合 `auto_affix_run:{gear}:{target}:{value}:{source}:{scope}:{expected_slot}:{token}:{mode}:{count}` 且與玩家目前 ID 完全相同。handler 在第一次 await 前消耗 ID。重複、過期、跨玩家或欄位被改寫的 ID 只 defer 並返回。返回工具強化、主介面、其他識別介面、送出設定選單、modal 或重新呼叫 `/idlevillage` 時，handler 在第一次 await 前撤銷該玩家尚未使用的確認。有效 ID 還須包含非負整數 `expected_slot`。目標槽過期與素材不足時回滾並重新渲染新 ID。Manager 在抽選完成後才開啟寫入交易；handler 提交成功後才 dispatch 通知事件，事件類型見路由表 `auto_affix_run` 列。
 
 ### 管理員介面（資源管理）
 | 元件 ID | 觸發條件 | 處理邏輯 |
@@ -115,6 +137,8 @@ source_paths:
 - 公告指令回應為 Public。
 
 ## Changelog
+
+- 2026-12-25: 新增 `upgrade_and_extract` 與抽取條件代碼 `{ax}`；自動抽取改由工具強化子選單進出；移除 `affix_extract` 與 `back_to_affix`。
 
 - 2026-11-24: `gear_type_select`、`auto_tool_type_select`、`auto_tool_target_select`、獻祭與詞條管理路由攜帶其他選單的值；改一個選單或從獻祭、詞條管理返回時保留其他選單。
 

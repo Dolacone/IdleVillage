@@ -1,7 +1,7 @@
 ---
 title: "Module: player-manager"
 doc_type: module
-last_reviewed: 2026-10-08
+last_reviewed: 2026-12-25
 source_paths:
   - src/managers/player_manager.py
 ---
@@ -68,12 +68,12 @@ source_paths:
 - Burst 視為 3 次完整 cycle settlement，每次各自判定素材掉落。
 - Partial cycle 不掉落素材。
 - 素材個人持有，不進入村莊資源池。
-- 用途：工具強化（呼叫 gear-manager）與詞條抽取/清除（呼叫 affix-manager）。
+- 用途：工具強化（呼叫 gear-manager）與詞條自動抽取/清除（呼叫 affix-manager）。
 
 ## 萬能素材
 
-- `materials_universal` 可作為任意類型素材使用，適用於工具強化（gear-manager `attempt_upgrade`，標準/墊檔/鐵齒三種模式）與詞條抽取/清除（affix-manager `extract_affix`/`clear_affix`）的素材消耗補足差額，也可作為自動抽取的唯一來源，詳見 `managers/gear-manager.md`、`managers/affix-manager.md`。
-- 工具強化與單次詞條抽取/清除先扣該類型自身素材，再由萬能素材補足差額；自動抽取只扣玩家選定的一種素材。素材不足時不執行動作、不扣除資源。
+- `materials_universal` 可作為任意類型素材使用，適用於工具強化（gear-manager `attempt_upgrade`，標準/墊檔/鐵齒三種模式）與詞條清除（affix-manager `clear_affix`）的素材消耗補足差額，也可作為自動抽取的唯一來源，詳見 `managers/gear-manager.md`、`managers/affix-manager.md`。
+- 工具強化與詞條清除先扣該類型自身素材，再由萬能素材補足差額；自動抽取只扣玩家選定的一種素材。素材不足時不執行動作、不扣除資源。
 - 獻祭素材（`sacrifice_material`）不吃萬能素材，僅使用該類型自身素材。
 - 取得管道：村莊試煉達標依 `trial-manager` 的分配規則發放萬能素材（25% 均分、75% 依貢獻度）（`trial-manager` 呼叫 `addUniversalMaterial`，見 `managers/trial-manager.md`）；不進入一般素材掉落表。管理員亦可透過 `/idlevillage-manager` 呼叫 `setUniversalMaterial` 直接設定。
 

@@ -1,7 +1,7 @@
 ---
 title: "Module: notification"
 doc_type: module
-last_reviewed: 2026-11-16
+last_reviewed: 2026-12-25
 source_paths:
   - src/core/notification.py
   - src/cogs/actions.py
@@ -33,11 +33,10 @@ Bot 維護一則**固定的 Public 訊息**作為村莊狀態看板（Dashboard�
 | 升級關通關 | 每輪第 5 關通關時 | 第 X 輪完成 + 建築等級上限提升 + 下一目標 + 目標需求 | Public |
 | 工具強化成功 | gear-manager 回傳成功 | `{user_display_name} 的 {gear_name} 升級成功 :tada: Lv{current_level} -> Lv{target_level}（總失敗次數：{failure_count}）` | Public |
 | 工具強化失敗 | gear-manager 回傳失敗 | `{user_display_name} 的 {gear_name} 升級失敗 :boom: Lv{current_level} -> Lv{target_level}（總失敗次數：{failure_count}）` | Public |
-| 詞條抽取 | `extract_affix` handler 成功後 | `{user_display_name} 的 {gear_name} 抽到詞條：{affix_label}（+{value}%）` | Public |
 | 詞條清除 | `clear_affix` handler 成功後 | `{user_display_name} 的 {gear_name} 清除詞條：{affix_label}（+{value}%）` | Public |
-| 工具連續強化 | 執行次數非 1 的 `attempt_upgrade` 至少執行一次後 | 標題一行，之後每次結果一行；格式見下方範本 | Public |
-| 詞條自動抽取 | `auto_affix_run` 僅一格提交成功後 | 成功或未達標摘要，列出總次數與所選素材實際花費；格式見下方範本 | Public |
-| 詞條自動抽取所有空格 | `auto_affix_run` 所有空格至少完成一格後 | 標題一行，之後每格結果一行；格式見下方範本 | Public |
+| 工具連續強化 | `attempt_upgrade` 或 `upgrade_and_extract` 以非 1 的執行次數至少執行一次後 | 標題一行，之後每次結果一行；格式見下方範本 | Public |
+| 詞條自動抽取 | `auto_affix_run` 或 `upgrade_and_extract` 僅一格提交成功後 | 成功或未達標摘要，列出總次數與所選素材實際花費；格式見下方範本 | Public |
+| 詞條自動抽取所有空格 | `auto_affix_run` 或 `upgrade_and_extract` 所有空格至少完成一格後 | 標題一行，之後每格結果一行；格式見下方範本 | Public |
 | 試煉開始 | `trial_target_select` 成功開啟試煉 | 玩家選定的目標值 + 系統隨機選定的扣款資源 + 期限 + 獎勵池大小；不顯示發起者 | Public |
 | 試煉達成 | trial-manager 判定進度達標 | 目標值（行動產出總計）+ 各參與者貢獻與獲得數量列表（依貢獻降冪） | Public |
 | 試煉失敗（逾時） | trial-manager 判定 12 小時內未達標 | 目標值（行動產出總計）+ 逾時當下進度，說明資源不退還 | Public |
@@ -51,7 +50,7 @@ Bot 維護一則**固定的 Public 訊息**作為村莊狀態看板（Dashboard�
 - 關卡切換時 `overtime_notified` reset to false。
 - 建築升級不發送通知。
 - 工具強化成功/失敗為 Public 訊息，只在強化處理瞬間發送，不需要持久去重。
-- 詞條抽取/清除與自動抽取通知只在操作瞬間發送，不需持久去重。
+- 詞條清除與自動抽取通知只在操作瞬間發送，不需持久去重。
 - 試煉開始通知只在 `trial_target_select` 通過提交驗證後發送一次。開啟選單與翻頁都不通知。
 - 試煉達成/失敗通知只在 trial-manager 判定當下（settlement 內或 Watcher tick）發送一次，不需持久去重。
 
@@ -89,12 +88,6 @@ Bot 維護一則**固定的 Public 訊息**作為村莊狀態看板（Dashboard�
 ```
 {user_display_name} 的 {gear_name} 升級失敗 :boom: Lv{current_level} -> Lv{target_level}（總失敗次數：{failure_count}）
 ```
-
-### 詞條抽取
-```
-{user_display_name} 的 {gear_name} 抽到詞條：{affix_label}（+{value}%）
-```
-數值一律顯示為正數。`{affix_label}` 使用 `discord/ui-renderer.md` 的詞條名稱對照表。
 
 ### 詞條清除
 ```
@@ -164,6 +157,8 @@ Bot 維護一則**固定的 Public 訊息**作為村莊狀態看板（Dashboard�
 - `failure_count`: 總失敗次數。成功時顯示成功前累積失敗次數；失敗時顯示含本次失敗後的累積失敗次數。
 
 ## Changelog
+
+- 2026-12-25: 移除單次詞條抽取通知；`upgrade_and_extract` 沿用強化與自動抽取的通知。
 
 - 2026-11-16: 所有通知數字依 `discord/ui-renderer.md` 的「數字格式」加千分位 `,`。
 - 2026-11-05: 移除建築升級通知。
