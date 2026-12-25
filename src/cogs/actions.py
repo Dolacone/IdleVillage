@@ -7,6 +7,7 @@ from disnake.ext import commands
 from cogs.ui_renderer import (
     ACTION_EMOJIS,
     ACTION_LABELS,
+    EMPTY_EXTRACT_CODE,
     UI_BUILDING_TARGETS,
     build_affix_components,
     build_affix_embed,
@@ -21,6 +22,7 @@ from cogs.ui_renderer import (
     build_ranking_text,
     build_trial_target_components,
     build_trial_target_embed,
+    decode_extract_code,
     fmt_num,
 )
 from core import notification
@@ -61,6 +63,13 @@ def _parse_mode_count(mode: str, count: str) -> tuple[str | None, str | None] | 
     if mode not in _VALID_UPGRADE_MODES | {"none"} or count not in _VALID_UPGRADE_COUNTS | {"none"}:
         return None
     return (None if mode == "none" else mode, None if count == "none" else count)
+
+
+def _parse_gear_state(mode: str, count: str, ax: str) -> tuple[str | None, str | None, str] | None:
+    mode_count = _parse_mode_count(mode, count)
+    if mode_count is None or decode_extract_code(ax) is None:
+        return None
+    return mode_count[0], mode_count[1], ax
 
 
 def _parse_auto_affix_state(
@@ -215,7 +224,7 @@ class ActionsCog(commands.Cog):
 
     async def _render_gear(
         self, inter, gear_type: str | None, *, mode: str | None = None, count: str | None = None,
-        result: dict | None = None, respond=None
+        result: dict | None = None, respond=None, ax: str = EMPTY_EXTRACT_CODE,
     ) -> None:
         user_id = str(inter.user.id)
         now = datetime.now(timezone.utc)
@@ -231,7 +240,9 @@ class ActionsCog(commands.Cog):
                 gear_cap = await building_manager.get_level(db, "research_lab")
                 player_gear = _make_player_gear(row)
                 embed = build_gear_embed({}, None, result)
-                components = build_gear_components(None, mode, False, player_gear, gear_cap, materials=0, count=count)
+                components = build_gear_components(
+                    None, mode, False, player_gear, gear_cap, materials=0, count=count, ax=ax,
+                )
                 if respond is not None:
                     await respond(embed=embed, components=components)
                 else:
@@ -246,10 +257,10 @@ class ActionsCog(commands.Cog):
 
         player_gear = _make_player_gear(row)
 
-        embed = build_gear_embed(upgrade_info, gear_type, result, affixes=affixes, max_slots=max_slots)
+        embed = build_gear_embed(upgrade_info, gear_type, result, affixes=affixes, max_slots=max_slots, ax=ax)
         components = build_gear_components(
             gear_type, mode, upgrade_info["can_attempt"], player_gear, upgrade_info["gear_cap"],
-            affixes=affixes, max_slots=max_slots, materials=upgrade_info["materials"], count=count,
+            affixes=affixes, max_slots=max_slots, materials=upgrade_info["materials"], count=count, ax=ax,
         )
         if respond is not None:
             await respond(embed=embed, components=components)
@@ -258,7 +269,7 @@ class ActionsCog(commands.Cog):
 
     async def _render_affix(
         self, inter, gear_type: str | None, *, selected_group: tuple[str, int] | None = None,
-        mode: str | None = None, count: str | None = None,
+        mode: str | None = None, count: str | None = None, ax: str = EMPTY_EXTRACT_CODE,
     ) -> None:
         user_id = str(inter.user.id)
         now = datetime.now(timezone.utc)
@@ -274,7 +285,9 @@ class ActionsCog(commands.Cog):
                 gear_cap = await building_manager.get_level(db, "research_lab")
                 player_gear = _make_player_gear(row)
                 embed = build_affix_embed(None, player_gear, [], 0)
-                components = build_affix_components(None, player_gear, gear_cap, [], 0, mode=mode, count=count)
+                components = build_affix_components(
+                    None, player_gear, gear_cap, [], 0, mode=mode, count=count, ax=ax,
+                )
                 await inter.edit_original_response(embed=embed, components=components)
                 return
 
@@ -295,7 +308,7 @@ class ActionsCog(commands.Cog):
         )
         components = build_affix_components(
             gear_type, player_gear, upgrade_info["gear_cap"], affixes, max_slots, selected_group=selected_group,
-            mode=mode, count=count,
+            mode=mode, count=count, ax=ax,
         )
         await inter.edit_original_response(embed=embed, components=components)
 
@@ -546,15 +559,17 @@ class ActionsCog(commands.Cog):
 
         elif cid.startswith("attempt_upgrade:"):
             parts = cid.split(":")
-            if len(parts) != 4:
+            if len(parts) != 5:
                 return
             gear_type, mode, count = parts[1], parts[2], parts[3]
             if (
                 gear_type not in _VALID_GEAR_TYPES
                 or mode not in _VALID_UPGRADE_MODES
                 or count not in _VALID_UPGRADE_COUNTS
+                or decode_extract_code(parts[4]) is None
             ):
                 return
+            ax = parts[4]
             await inter.response.defer()
             max_attempts = None if count == "inf" else int(count)
             committed: list[dict] = []
@@ -622,7 +637,7 @@ class ActionsCog(commands.Cog):
                         ],
                     }
                 await notification.dispatch_events(self.bot, [gear_event])
-            await self._render_gear(inter, gear_type, mode=mode, count=count, result=result)
+            await self._render_gear(inter, gear_type, mode=mode, count=count, result=result, ax=ax)
 
         elif cid.startswith("extract_affix:"):
             parts = cid.split(":")
@@ -667,11 +682,11 @@ class ActionsCog(commands.Cog):
 
         elif cid.startswith("open_affix_mgmt:"):
             parts = cid.split(":")
-            state = _parse_mode_count(parts[2], parts[3]) if len(parts) == 4 else None
+            state = _parse_gear_state(parts[2], parts[3], parts[4]) if len(parts) == 5 else None
             if parts[1] not in _VALID_GEAR_TYPES or state is None:
                 return
             await inter.response.defer()
-            await self._render_affix(inter, None, mode=state[0], count=state[1])
+            await self._render_affix(inter, None, mode=state[0], count=state[1], ax=state[2])
 
         elif cid.startswith("open_auto_affix:"):
             parts = cid.split(":")
@@ -817,9 +832,9 @@ class ActionsCog(commands.Cog):
 
         elif cid.startswith("affix_clear:"):
             parts = cid.split(":")
-            if len(parts) != 6:
+            if len(parts) != 7:
                 return
-            state = _parse_mode_count(parts[4], parts[5])
+            state = _parse_gear_state(parts[4], parts[5], parts[6])
             if state is None:
                 return
             gear_type, affix_type = parts[1], parts[2]
@@ -834,23 +849,23 @@ class ActionsCog(commands.Cog):
             slots = [a["slot_index"] for a in affixes if a["affix_type"] == affix_type and a["value"] == value]
             if slots:
                 await self._execute_clear_affix(inter, gear_type, max(slots))
-            await self._render_affix(inter, gear_type, mode=state[0], count=state[1])
+            await self._render_affix(inter, gear_type, mode=state[0], count=state[1], ax=state[2])
 
         elif cid.startswith("back_to_gear:"):
             parts = cid.split(":")
-            state = _parse_mode_count(parts[2], parts[3]) if len(parts) == 4 else None
+            state = _parse_gear_state(parts[2], parts[3], parts[4]) if len(parts) == 5 else None
             if state is None or parts[1] not in (*_VALID_GEAR_TYPES, "none"):
                 return
             await inter.response.defer()
-            mode, count = state
-            await self._render_gear(inter, None if parts[1] == "none" else parts[1], mode=mode, count=count)
+            mode, count, ax = state
+            await self._render_gear(inter, None if parts[1] == "none" else parts[1], mode=mode, count=count, ax=ax)
 
         elif cid.startswith("sacrifice_material:"):
             parts = cid.split(":")
-            if len(parts) != 4:
+            if len(parts) != 5:
                 return
             gear_type = parts[1]
-            if gear_type not in _VALID_GEAR_TYPES or _parse_mode_count(parts[2], parts[3]) is None:
+            if gear_type not in _VALID_GEAR_TYPES or _parse_gear_state(parts[2], parts[3], parts[4]) is None:
                 return
             mat_col = ACTION_MATERIAL_COL[gear_type]
             async with get_connection() as db:
@@ -863,7 +878,7 @@ class ActionsCog(commands.Cog):
             await inter.response.send_modal(
                 disnake.ui.Modal(
                     title="🩸 獻祭素材",
-                    custom_id=f"modal_sacrifice:{gear_type}:{parts[2]}:{parts[3]}",
+                    custom_id=f"modal_sacrifice:{gear_type}:{parts[2]}:{parts[3]}:{parts[4]}",
                     components=[
                         disnake.ui.TextInput(
                             label=f"投入 {mat_label}（持有：{fmt_num(holdings)}）",
@@ -888,13 +903,13 @@ class ActionsCog(commands.Cog):
 
         if cid.startswith("modal_sacrifice:"):
             parts = cid.split(":")
-            if len(parts) != 4:
+            if len(parts) != 5:
                 return
             gear_type = parts[1]
-            state = _parse_mode_count(parts[2], parts[3])
+            state = _parse_gear_state(parts[2], parts[3], parts[4])
             if gear_type not in _VALID_GEAR_TYPES or state is None:
                 return
-            mode, count = state
+            mode, count, ax = state
             raw = inter.text_values.get("sacrifice_amount", "").strip()
             now = datetime.now(timezone.utc)
             result: dict | None = None
@@ -906,7 +921,7 @@ class ActionsCog(commands.Cog):
             except (ValueError, KeyError) as exc:
                 result = {"error": str(exc) or "無效輸入"}
             await self._render_gear(
-                inter, gear_type, mode=mode, count=count, result=result,
+                inter, gear_type, mode=mode, count=count, result=result, ax=ax,
                 respond=lambda **kw: inter.response.edit_message(**kw),
             )
 
@@ -929,53 +944,56 @@ class ActionsCog(commands.Cog):
             await self._render_main(inter, pending_action="building", pending_target=value)
         elif cid.startswith("gear_type_select:"):
             parts = cid.split(":")
-            state = _parse_mode_count(parts[1], parts[2]) if len(parts) == 3 else None
+            state = _parse_gear_state(parts[1], parts[2], parts[3]) if len(parts) == 4 else None
             if state is not None and value in _VALID_GEAR_TYPES:
-                await self._render_gear(inter, value, mode=state[0], count=state[1])
+                await self._render_gear(inter, value, mode=state[0], count=state[1], ax=state[2])
         elif cid.startswith("upgrade_mode_select:"):
             parts = cid.split(":")
-            if len(parts) != 3:
+            if len(parts) != 4:
                 return
-            gear_type, count = parts[1], parts[2]
+            gear_type, count, ax = parts[1], parts[2], parts[3]
             if (
                 value in _VALID_UPGRADE_MODES
                 and gear_type in (*_VALID_GEAR_TYPES, "none")
                 and count in _VALID_UPGRADE_COUNTS | {"none"}
+                and decode_extract_code(ax) is not None
             ):
                 await self._render_gear(
                     inter, None if gear_type == "none" else gear_type, mode=value,
-                    count=None if count == "none" else count,
+                    count=None if count == "none" else count, ax=ax,
                 )
         elif cid.startswith("upgrade_count_select:"):
             parts = cid.split(":")
-            if len(parts) != 3:
+            if len(parts) != 4:
                 return
-            gear_type, mode = parts[1], parts[2]
+            gear_type, mode, ax = parts[1], parts[2], parts[3]
             if (
                 value in _VALID_UPGRADE_COUNTS
                 and gear_type in (*_VALID_GEAR_TYPES, "none")
                 and mode in _VALID_UPGRADE_MODES | {"none"}
+                and decode_extract_code(ax) is not None
             ):
                 await self._render_gear(
                     inter, None if gear_type == "none" else gear_type,
-                    mode=None if mode == "none" else mode, count=value,
+                    mode=None if mode == "none" else mode, count=value, ax=ax,
                 )
         elif cid.startswith("affix_gear_select:"):
             parts = cid.split(":")
-            state = _parse_mode_count(parts[1], parts[2]) if len(parts) == 3 else None
+            state = _parse_gear_state(parts[1], parts[2], parts[3]) if len(parts) == 4 else None
             if state is not None and value in _VALID_GEAR_TYPES:
-                await self._render_affix(inter, value, mode=state[0], count=state[1])
+                await self._render_affix(inter, value, mode=state[0], count=state[1], ax=state[2])
         elif cid.startswith("affix_slot_select:"):
             parts = cid.split(":")
             gear_type = parts[1]
-            state = _parse_mode_count(parts[2], parts[3]) if len(parts) == 4 else None
+            state = _parse_gear_state(parts[2], parts[3], parts[4]) if len(parts) == 5 else None
             if gear_type not in _VALID_GEAR_TYPES or state is None:
                 return
             affix_type, sep, raw_value = value.partition(":")
             if not sep or affix_type not in _VALID_AFFIX_TYPES or raw_value not in _VALID_AUTO_AFFIX_VALUES:
                 return
             await self._render_affix(
-                inter, gear_type, selected_group=(affix_type, int(raw_value)), mode=state[0], count=state[1],
+                inter, gear_type, selected_group=(affix_type, int(raw_value)),
+                mode=state[0], count=state[1], ax=state[2],
             )
 
         elif cid.startswith("auto_tool_type_select:"):

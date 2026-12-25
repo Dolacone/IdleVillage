@@ -616,7 +616,7 @@ class TestGearUpgradeActionDispatch(DatabaseTestCase):
         inter = SimpleNamespace(
             guild_id=int(ALL_TEST_ENV["DISCORD_GUILD_ID"]),
             user=SimpleNamespace(id=123, display_name="Alice"),
-            component=SimpleNamespace(custom_id="attempt_upgrade:gathering:normal:1"),
+            component=SimpleNamespace(custom_id="attempt_upgrade:gathering:normal:1:----"),
             response=SimpleNamespace(defer=AsyncMock()),
         )
         result = {
@@ -648,7 +648,7 @@ class TestGearUpgradeActionDispatch(DatabaseTestCase):
         inter = SimpleNamespace(
             guild_id=int(ALL_TEST_ENV["DISCORD_GUILD_ID"]),
             user=SimpleNamespace(id=123, display_name="Bob"),
-            component=SimpleNamespace(custom_id="attempt_upgrade:combat:normal:1"),
+            component=SimpleNamespace(custom_id="attempt_upgrade:combat:normal:1:----"),
             response=SimpleNamespace(defer=AsyncMock()),
         )
         result = {
@@ -705,7 +705,7 @@ class TestGearUpgradeBatchExecution(DatabaseTestCase):
 
     async def test_count_n_stops_after_n_attempts(self):
         manager, _, dispatch = await self._run(
-            "attempt_upgrade:gathering:normal:5", [self._res(True)] * 10
+            "attempt_upgrade:gathering:normal:5:----", [self._res(True)] * 10
         )
         self.assertEqual(manager.await_count, 5)
         dispatch.assert_called_once()
@@ -715,7 +715,7 @@ class TestGearUpgradeBatchExecution(DatabaseTestCase):
 
     async def test_failed_upgrade_does_not_stop_loop(self):
         manager, _, dispatch = await self._run(
-            "attempt_upgrade:gathering:normal:5", [self._res(False)] * 5
+            "attempt_upgrade:gathering:normal:5:----", [self._res(False)] * 5
         )
         self.assertEqual(manager.await_count, 5)
         results = dispatch.call_args.args[1][0]["results"]
@@ -724,7 +724,7 @@ class TestGearUpgradeBatchExecution(DatabaseTestCase):
 
     async def test_inf_stops_when_precondition_fails(self):
         manager, render, dispatch = await self._run(
-            "attempt_upgrade:gathering:normal:inf",
+            "attempt_upgrade:gathering:normal:inf:----",
             [self._res(True), self._res(False), ValueError("Insufficient AP")],
         )
         self.assertEqual(manager.await_count, 3)
@@ -739,7 +739,7 @@ class TestGearUpgradeBatchExecution(DatabaseTestCase):
 
     async def test_mid_loop_non_value_error_keeps_prior_results(self):
         manager, render, dispatch = await self._run(
-            "attempt_upgrade:gathering:risky:20",
+            "attempt_upgrade:gathering:risky:20:----",
             [self._res(True), self._res(True, 2), RuntimeError("database is locked")],
         )
         self.assertEqual(manager.await_count, 3)
@@ -752,14 +752,14 @@ class TestGearUpgradeBatchExecution(DatabaseTestCase):
 
     async def test_first_attempt_raising_shows_error_and_sends_no_notification(self):
         manager, render, dispatch = await self._run(
-            "attempt_upgrade:gathering:normal:10", [ValueError("Insufficient AP")]
+            "attempt_upgrade:gathering:normal:10:----", [ValueError("Insufficient AP")]
         )
         self.assertEqual(manager.await_count, 1)
         dispatch.assert_not_called()
         self.assertEqual(render.call_args.kwargs["result"]["error"], "Insufficient AP")
 
     async def test_count_one_sends_single_line_event(self):
-        _, _, dispatch = await self._run("attempt_upgrade:gathering:normal:1", [self._res(False)])
+        _, _, dispatch = await self._run("attempt_upgrade:gathering:normal:1:----", [self._res(False)])
         dispatch.assert_called_once()
         self.assertEqual(dispatch.call_args.args[1][0]["type"], "gear_fail")
 
@@ -767,9 +767,9 @@ class TestGearUpgradeBatchExecution(DatabaseTestCase):
         for cid in (
             "attempt_upgrade:gathering:normal",
             "attempt_upgrade:gathering",
-            "attempt_upgrade:gathering:normal:none",
-            "attempt_upgrade:gathering:none:5",
-            "attempt_upgrade:gathering:normal:7",
+            "attempt_upgrade:gathering:normal:none:----",
+            "attempt_upgrade:gathering:none:5:----",
+            "attempt_upgrade:gathering:normal:7:----",
         ):
             manager, render, dispatch = await self._run(cid, [self._res(True)])
             manager.assert_not_awaited()
@@ -781,10 +781,10 @@ class TestGearUpgradeBatchExecution(DatabaseTestCase):
 
         cog = ActionsCog(bot=object())
         cases = (
-            ("upgrade_mode_select:gathering:10", "risky", {"mode": "risky", "count": "10"}),
-            ("upgrade_mode_select:gathering:none", "risky", {"mode": "risky", "count": None}),
-            ("upgrade_count_select:gathering:buffer", "20", {"mode": "buffer", "count": "20"}),
-            ("upgrade_count_select:gathering:none", "inf", {"mode": None, "count": "inf"}),
+            ("upgrade_mode_select:gathering:10:----", "risky", {"mode": "risky", "count": "10", "ax": "----"}),
+            ("upgrade_mode_select:gathering:none:----", "risky", {"mode": "risky", "count": None, "ax": "----"}),
+            ("upgrade_count_select:gathering:buffer:----", "20", {"mode": "buffer", "count": "20", "ax": "----"}),
+            ("upgrade_count_select:gathering:none:----", "inf", {"mode": None, "count": "inf", "ax": "----"}),
         )
         for cid, value, expected in cases:
             inter = SimpleNamespace(

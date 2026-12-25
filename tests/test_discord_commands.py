@@ -847,12 +847,12 @@ class TestRendererGearAdminThousandsSeparators(unittest.TestCase):
         player_gear = {"gathering": 1024}
         gear_rows = build_gear_components("gathering", "normal", True, player_gear, 5000)
         affix_rows = build_affix_components("gathering", player_gear, 5000, [], 1)
-        for rows, select_id in ((gear_rows, "gear_type_select:normal:none"), (affix_rows, "affix_gear_select:none:none")):
+        for rows, select_id in ((gear_rows, "gear_type_select:normal:none:----"), (affix_rows, "affix_gear_select:none:none:----")):
             desc = self._description_for_tool(rows, select_id)
             self.assertIn("Lv1,024 → Lv1,025", desc)
             self.assertIn("+5,120% → +5,125%", desc)
         capped = build_gear_components("gathering", "normal", True, {"gathering": 5000}, 5000)
-        self.assertEqual(self._description_for_tool(capped, "gear_type_select:normal:none"), "已達等級上限 Lv5,000")
+        self.assertEqual(self._description_for_tool(capped, "gear_type_select:normal:none:----"), "已達等級上限 Lv5,000")
 
     def test_affix_embed_and_auto_affix_embed_format_holdings(self):
         from cogs.ui_renderer import build_affix_embed, build_auto_affix_embed
@@ -1341,19 +1341,19 @@ class TestRendererGearComponents(unittest.TestCase):
             for component in row.children
             if getattr(component, "custom_id", None)
             in {
-                "attempt_upgrade:gathering:normal:1",
-                "sacrifice_material:gathering:normal:1",
-                "open_affix_mgmt:gathering:normal:1",
+                "attempt_upgrade:gathering:normal:1:----",
+                "sacrifice_material:gathering:normal:1:----",
+                "open_affix_mgmt:gathering:normal:1:----",
             }
         }
 
-        self.assertTrue(buttons["attempt_upgrade:gathering:normal:1"].disabled)
+        self.assertTrue(buttons["attempt_upgrade:gathering:normal:1:----"].disabled)
         self.assertFalse(
-            buttons["sacrifice_material:gathering:normal:1"].disabled,
+            buttons["sacrifice_material:gathering:normal:1:----"].disabled,
             "Max-level players must still reach affix management and material sacrifice",
         )
         self.assertFalse(
-            buttons["open_affix_mgmt:gathering:normal:1"].disabled,
+            buttons["open_affix_mgmt:gathering:normal:1:----"].disabled,
             "Max-level players must still reach affix management and material sacrifice",
         )
 
@@ -1462,14 +1462,14 @@ class TestGearComponentsBlankState(unittest.TestCase):
         from cogs.ui_renderer import build_gear_components
         rows = build_gear_components(None, None, False, self._player_gear(), gear_cap=5)
         mode_select = rows[1].children[0]
-        self.assertEqual(mode_select.custom_id, "upgrade_mode_select:none:none")
+        self.assertEqual(mode_select.custom_id, "upgrade_mode_select:none:none:----")
 
     def test_count_select_is_third_row_with_documented_options_and_no_default(self):
         from cogs.ui_renderer import build_gear_components
         rows = build_gear_components("gathering", "normal", True, self._player_gear(), gear_cap=5)
         self.assertEqual(len(rows), 4)
         count_select = rows[2].children[0]
-        self.assertEqual(count_select.custom_id, "upgrade_count_select:gathering:normal")
+        self.assertEqual(count_select.custom_id, "upgrade_count_select:gathering:normal:----")
         self.assertEqual([o.value for o in count_select.options], ["1", "5", "10", "20", "inf"])
         self.assertFalse(any(o.default for o in count_select.options))
 
@@ -1477,21 +1477,21 @@ class TestGearComponentsBlankState(unittest.TestCase):
         from cogs.ui_renderer import build_gear_components
         rows = build_gear_components("gathering", "normal", True, self._player_gear(), gear_cap=5)
         attempt = rows[3].children[0]
-        self.assertEqual(attempt.custom_id, "attempt_upgrade:gathering:normal:none")
+        self.assertEqual(attempt.custom_id, "attempt_upgrade:gathering:normal:none:----")
         self.assertTrue(attempt.disabled)
 
     def test_attempt_button_enabled_when_mode_and_count_selected(self):
         from cogs.ui_renderer import build_gear_components
         rows = build_gear_components("gathering", "risky", True, self._player_gear(), gear_cap=5, count="inf")
         attempt = rows[3].children[0]
-        self.assertEqual(attempt.custom_id, "attempt_upgrade:gathering:risky:inf")
+        self.assertEqual(attempt.custom_id, "attempt_upgrade:gathering:risky:inf:----")
         self.assertFalse(attempt.disabled)
 
     def test_selects_encode_each_others_state_in_custom_id(self):
         from cogs.ui_renderer import build_gear_components
         rows = build_gear_components("gathering", "buffer", True, self._player_gear(), gear_cap=5, count="10")
-        self.assertEqual(rows[1].children[0].custom_id, "upgrade_mode_select:gathering:10")
-        self.assertEqual(rows[2].children[0].custom_id, "upgrade_count_select:gathering:buffer")
+        self.assertEqual(rows[1].children[0].custom_id, "upgrade_mode_select:gathering:10:----")
+        self.assertEqual(rows[2].children[0].custom_id, "upgrade_count_select:gathering:buffer:----")
         self.assertEqual([o.value for o in rows[2].children[0].options if o.default], ["10"])
 
 
@@ -1675,15 +1675,15 @@ class TestAffixComponents(unittest.TestCase):
         from cogs.ui_renderer import build_gear_components
         rows = build_gear_components("gathering", "normal", True, self._player_gear(), gear_cap=10, max_slots=0)
         buttons = {c.custom_id: c for row in rows for c in row.children if hasattr(c, "custom_id")}
-        self.assertIn("open_affix_mgmt:gathering:normal:none", buttons)
-        self.assertTrue(buttons["open_affix_mgmt:gathering:normal:none"].disabled)
+        self.assertIn("open_affix_mgmt:gathering:normal:none:----", buttons)
+        self.assertTrue(buttons["open_affix_mgmt:gathering:normal:none:----"].disabled)
 
     def test_gear_mgmt_button_enabled_when_slots_unlocked(self):
         from cogs.ui_renderer import build_gear_components
         rows = build_gear_components("gathering", "normal", True, self._player_gear(), gear_cap=10, max_slots=1)
         buttons = {c.custom_id: c for row in rows for c in row.children if hasattr(c, "custom_id")}
-        self.assertIn("open_affix_mgmt:gathering:normal:none", buttons)
-        self.assertFalse(buttons["open_affix_mgmt:gathering:normal:none"].disabled)
+        self.assertIn("open_affix_mgmt:gathering:normal:none:----", buttons)
+        self.assertFalse(buttons["open_affix_mgmt:gathering:normal:none:----"].disabled)
 
     def test_no_extract_or_clear_buttons_in_gear_components(self):
         from cogs.ui_renderer import build_gear_components
@@ -1699,15 +1699,15 @@ class TestAffixComponents(unittest.TestCase):
             for row in rows for c in row.children
             if hasattr(c, "custom_id") and hasattr(c, "label") and c.label
         }
-        self.assertEqual(labels.get("attempt_upgrade:gathering:normal:1"), "🎲 強化工具")
-        self.assertEqual(labels.get("sacrifice_material:gathering:normal:1"), "🩸 獻祭素材")
-        self.assertEqual(labels.get("open_affix_mgmt:gathering:normal:1"), "🔮 詞條管理")
+        self.assertEqual(labels.get("attempt_upgrade:gathering:normal:1:----"), "🎲 強化工具")
+        self.assertEqual(labels.get("sacrifice_material:gathering:normal:1:----"), "🩸 獻祭素材")
+        self.assertEqual(labels.get("open_affix_mgmt:gathering:normal:1:----"), "🔮 詞條管理")
 
     def test_affix_components_gear_type_dropdown(self):
         from cogs.ui_renderer import build_affix_components
         rows = build_affix_components("gathering", self._player_gear(), gear_cap=10, affixes=[], max_slots=1)
         custom_ids = [c.custom_id for row in rows for c in row.children if hasattr(c, "custom_id")]
-        self.assertIn("affix_gear_select:none:none", custom_ids)
+        self.assertIn("affix_gear_select:none:none:----", custom_ids)
 
     def test_affix_components_no_slot_dropdown_when_empty(self):
         from cogs.ui_renderer import build_affix_components
@@ -1720,13 +1720,13 @@ class TestAffixComponents(unittest.TestCase):
         affixes = [{"slot_index": 0, "affix_type": "efficiency", "value": 3}]
         rows = build_affix_components("gathering", self._player_gear(), gear_cap=10, affixes=affixes, max_slots=1)
         custom_ids = [c.custom_id for row in rows for c in row.children if hasattr(c, "custom_id")]
-        self.assertIn("affix_slot_select:gathering:none:none", custom_ids)
+        self.assertIn("affix_slot_select:gathering:none:none:----", custom_ids)
 
     def test_affix_group_dropdown_option_uses_positive_value_and_new_label(self):
         from cogs.ui_renderer import build_affix_components
         affixes = [{"slot_index": 0, "affix_type": "cycle_time_reduce", "value": 5}]
         rows = build_affix_components("gathering", self._player_gear(), gear_cap=10, affixes=affixes, max_slots=1)
-        slot_select = next(c for row in rows for c in row.children if c.custom_id == "affix_slot_select:gathering:none:none")
+        slot_select = next(c for row in rows for c in row.children if c.custom_id == "affix_slot_select:gathering:none:none:----")
         self.assertEqual(slot_select.options[0].label, "週期縮短（+5%） x 1")
         self.assertEqual(slot_select.options[0].value, "cycle_time_reduce:5")
         self.assertIsNone(slot_select.options[0].description)
@@ -1738,7 +1738,7 @@ class TestAffixComponents(unittest.TestCase):
         rows = build_affix_components("gathering", self._player_gear(), gear_cap=300, affixes=affixes, max_slots=26)
         option_counts = [len(c.options) for row in rows for c in row.children if hasattr(c, "options")]
         self.assertEqual([n for n in option_counts if n > 25], [])
-        slot_select = next(c for row in rows for c in row.children if c.custom_id == "affix_slot_select:gathering:none:none")
+        slot_select = next(c for row in rows for c in row.children if c.custom_id == "affix_slot_select:gathering:none:none:----")
         self.assertEqual(len(slot_select.options), 1)
         self.assertEqual(slot_select.options[0].label, "行動效率（+1%） x 26")
         self.assertEqual(slot_select.options[0].value, "efficiency:1")
@@ -1751,7 +1751,7 @@ class TestAffixComponents(unittest.TestCase):
             for t in AFFIX_TYPE_LABELS for v in (1, 2, 3, 4, 5, 6)
         ]
         rows = build_affix_components("gathering", self._player_gear(), gear_cap=300, affixes=affixes, max_slots=30)
-        slot_select = next(c for row in rows for c in row.children if c.custom_id == "affix_slot_select:gathering:none:none")
+        slot_select = next(c for row in rows for c in row.children if c.custom_id == "affix_slot_select:gathering:none:none:----")
         values = [o.value for o in slot_select.options]
         self.assertEqual(len(values), 25)
         for t in AFFIX_TYPE_LABELS:
@@ -1774,7 +1774,7 @@ class TestAffixComponents(unittest.TestCase):
             "gathering", self._player_gear(), gear_cap=10, affixes=affixes, max_slots=2,
             selected_group=("efficiency", 2),
         )
-        slot_select = next(c for row in rows for c in row.children if c.custom_id == "affix_slot_select:gathering:none:none")
+        slot_select = next(c for row in rows for c in row.children if c.custom_id == "affix_slot_select:gathering:none:none:----")
         self.assertEqual({o.value: o.default for o in slot_select.options}, {"efficiency:3": False, "efficiency:2": True})
         self.assertEqual(slot_select.placeholder, "選擇要清除的詞條...")
 
@@ -1783,16 +1783,16 @@ class TestAffixComponents(unittest.TestCase):
         affixes = [{"slot_index": 0, "affix_type": "efficiency", "value": 3}]
         rows = build_affix_components("gathering", self._player_gear(), gear_cap=10, affixes=affixes, max_slots=1)
         buttons = {c.custom_id: c for row in rows for c in row.children if hasattr(c, "custom_id")}
-        self.assertIn("affix_clear:gathering:none:none:none:none", buttons)
-        self.assertTrue(buttons["affix_clear:gathering:none:none:none:none"].disabled)
+        self.assertIn("affix_clear:gathering:none:none:none:none:----", buttons)
+        self.assertTrue(buttons["affix_clear:gathering:none:none:none:none:----"].disabled)
 
     def test_affix_components_clear_enabled_with_selection(self):
         from cogs.ui_renderer import build_affix_components
         affixes = [{"slot_index": 0, "affix_type": "efficiency", "value": 3}]
         rows = build_affix_components("gathering", self._player_gear(), gear_cap=10, affixes=affixes, max_slots=1, selected_group=("efficiency", 3))
         buttons = {c.custom_id: c for row in rows for c in row.children if hasattr(c, "custom_id")}
-        self.assertIn("affix_clear:gathering:efficiency:3:none:none", buttons)
-        self.assertFalse(buttons["affix_clear:gathering:efficiency:3:none:none"].disabled)
+        self.assertIn("affix_clear:gathering:efficiency:3:none:none:----", buttons)
+        self.assertFalse(buttons["affix_clear:gathering:efficiency:3:none:none:----"].disabled)
 
     def test_affix_components_extract_disabled_when_full(self):
         from cogs.ui_renderer import build_affix_components
@@ -1811,7 +1811,7 @@ class TestAffixComponents(unittest.TestCase):
         from cogs.ui_renderer import build_affix_components
         rows = build_affix_components("gathering", self._player_gear(), gear_cap=10, affixes=[], max_slots=1)
         custom_ids = [c.custom_id for row in rows for c in row.children if hasattr(c, "custom_id")]
-        self.assertIn("back_to_gear:gathering:none:none", custom_ids)
+        self.assertIn("back_to_gear:gathering:none:none:----", custom_ids)
 
 
 class TestAffixComponentsBlankState(unittest.TestCase):
@@ -1846,7 +1846,7 @@ class TestAffixComponentsBlankState(unittest.TestCase):
         from cogs.ui_renderer import build_affix_components
         rows = build_affix_components(None, self._player_gear(), gear_cap=10, affixes=[], max_slots=0)
         custom_ids = [c.custom_id for row in rows for c in row.children if hasattr(c, "custom_id")]
-        self.assertIn("back_to_gear:none:none:none", custom_ids)
+        self.assertIn("back_to_gear:none:none:none:----", custom_ids)
 
 
 class TestAutoAffixComponents(unittest.TestCase):
@@ -1984,7 +1984,7 @@ class TestAffixRouteRegistration(unittest.TestCase):
 
     def test_open_affix_mgmt_is_own_button(self):
         from cogs.actions import _is_own_button
-        self.assertTrue(_is_own_button("open_affix_mgmt:gathering:normal:none"))
+        self.assertTrue(_is_own_button("open_affix_mgmt:gathering:normal:none:----"))
 
     def test_affix_extract_is_own_button(self):
         from cogs.actions import _is_own_button
@@ -1996,7 +1996,7 @@ class TestAffixRouteRegistration(unittest.TestCase):
 
     def test_back_to_gear_is_own_button(self):
         from cogs.actions import _is_own_button
-        self.assertTrue(_is_own_button("back_to_gear:gathering:none:none"))
+        self.assertTrue(_is_own_button("back_to_gear:gathering:none:none:----"))
 
 
 class TestAutoAffixHandlerIntegration(DatabaseTestCase):
@@ -2664,11 +2664,11 @@ class TestAutoToolRouteRegistration(unittest.TestCase):
 
     def test_affix_gear_select_is_own_dropdown(self):
         from cogs.actions import _is_own_dropdown
-        self.assertTrue(_is_own_dropdown("affix_gear_select:none:none"))
+        self.assertTrue(_is_own_dropdown("affix_gear_select:none:none:----"))
 
     def test_affix_slot_select_is_own_dropdown(self):
         from cogs.actions import _is_own_dropdown
-        self.assertTrue(_is_own_dropdown("affix_slot_select:gathering:none:none"))
+        self.assertTrue(_is_own_dropdown("affix_slot_select:gathering:none:none:----"))
 
 
 class TestAdminCheck(unittest.TestCase):
@@ -2734,7 +2734,7 @@ class TestAffixHandlerNotification(unittest.IsolatedAsyncioTestCase):
     async def test_render_affix_forwards_selected_group_to_clear_button(self):
         from cogs.actions import ActionsCog
 
-        inter = self._make_inter("affix_gear_select:none:none")
+        inter = self._make_inter("affix_gear_select:none:none:----")
         db_mock = AsyncMock()
         execute_cm = MagicMock()
         execute_cm.__aenter__ = AsyncMock(return_value=AsyncMock(fetchone=AsyncMock(return_value=(5, 0, 0, 0))))
@@ -2754,24 +2754,24 @@ class TestAffixHandlerNotification(unittest.IsolatedAsyncioTestCase):
 
         kwargs = inter.edit_original_response.call_args.kwargs
         buttons = {c.custom_id: c for row in kwargs["components"] for c in row.children if hasattr(c, "custom_id")}
-        self.assertFalse(buttons["affix_clear:gathering:efficiency:3:none:none"].disabled)
+        self.assertFalse(buttons["affix_clear:gathering:efficiency:3:none:none:----"].disabled)
         self.assertIn("即將清除：行動效率（+3%）", kwargs["embed"].description)
 
     async def test_affix_slot_select_passes_parsed_group_to_render(self):
         from cogs.actions import ActionsCog
 
-        inter = self._make_inter("affix_slot_select:gathering:none:none")
+        inter = self._make_inter("affix_slot_select:gathering:none:none:----")
         inter.values = ["efficiency:3"]
         with patch.object(ActionsCog, "_render_affix", new=AsyncMock()) as render:
             await ActionsCog(bot=MagicMock()).on_dropdown(inter)
-        render.assert_awaited_once_with(inter, "gathering", selected_group=("efficiency", 3), mode=None, count=None)
+        render.assert_awaited_once_with(inter, "gathering", selected_group=("efficiency", 3), mode=None, count=None, ax="----")
 
     async def test_affix_slot_select_ignores_invalid_values(self):
         from cogs.actions import ActionsCog
 
         for value in ("0", "bogus:3", "efficiency:6", "efficiency:x"):
             with self.subTest(value=value):
-                inter = self._make_inter("affix_slot_select:gathering:none:none")
+                inter = self._make_inter("affix_slot_select:gathering:none:none:----")
                 inter.values = [value]
                 with patch.object(ActionsCog, "_render_affix", new=AsyncMock()) as render:
                     await ActionsCog(bot=MagicMock()).on_dropdown(inter)
@@ -2873,7 +2873,7 @@ class TestAffixHandlerNotification(unittest.IsolatedAsyncioTestCase):
     async def test_affix_clear_button_dispatches_affix_cleared_event(self):
         from cogs.actions import ActionsCog
 
-        inter = self._make_inter("affix_clear:gathering:efficiency:3:none:none")
+        inter = self._make_inter("affix_clear:gathering:efficiency:3:none:none:----")
         with (
             patch("cogs.actions.get_connection", return_value=self._make_db_cm()),
             patch("cogs.actions.player_manager.get_gear_level", new=AsyncMock(return_value=10)),
@@ -2900,7 +2900,7 @@ class TestAffixHandlerNotification(unittest.IsolatedAsyncioTestCase):
     async def test_affix_clear_button_no_dispatch_on_failure(self):
         from cogs.actions import ActionsCog
 
-        inter = self._make_inter("affix_clear:gathering:efficiency:3:none:none")
+        inter = self._make_inter("affix_clear:gathering:efficiency:3:none:none:----")
         with (
             patch("cogs.actions.get_connection", return_value=self._make_db_cm()),
             patch("cogs.actions.player_manager.get_gear_level", new=AsyncMock(return_value=10)),
@@ -2967,7 +2967,7 @@ class TestAffixClearByGroup(DatabaseTestCase):
 
     async def test_clears_highest_slot_of_group_and_dispatches_once(self):
         await self._setup([(0, "efficiency", 3), (1, "efficiency", 2), (3, "efficiency", 3), (5, "efficiency", 3)])
-        _, dispatch, render = await self._click("affix_clear:gathering:efficiency:3:none:none")
+        _, dispatch, render = await self._click("affix_clear:gathering:efficiency:3:none:none:----")
         slots, mats = await self._state()
         self.assertEqual(slots, [0, 1, 3])
         self.assertLess(mats, 10)
@@ -2979,7 +2979,7 @@ class TestAffixClearByGroup(DatabaseTestCase):
 
     async def test_missing_group_does_not_clear_spend_or_dispatch(self):
         await self._setup([(0, "efficiency", 2)])
-        _, dispatch, render = await self._click("affix_clear:gathering:efficiency:3:none:none")
+        _, dispatch, render = await self._click("affix_clear:gathering:efficiency:3:none:none:----")
         slots, mats = await self._state()
         self.assertEqual(slots, [0])
         self.assertEqual(mats, 10)
@@ -2989,7 +2989,7 @@ class TestAffixClearByGroup(DatabaseTestCase):
     async def test_removed_type_button_does_not_clear_or_spend(self):
         await self._setup([(0, "efficiency", 3)])
         for removed in ("upgrade_ap_refund", "upgrade_cost_reduce"):
-            inter, dispatch, render = await self._click(f"affix_clear:gathering:{removed}:3:none:none")
+            inter, dispatch, render = await self._click(f"affix_clear:gathering:{removed}:3:none:none:----")
             inter.response.defer.assert_not_awaited()
             dispatch.assert_not_awaited()
             render.assert_not_awaited()
@@ -2999,12 +2999,12 @@ class TestAffixClearByGroup(DatabaseTestCase):
     async def test_invalid_group_is_ignored(self):
         await self._setup([(0, "efficiency", 3)])
         for cid in (
-            "affix_clear:gathering:none:none:none:none",
+            "affix_clear:gathering:none:none:none:none:----",
             "affix_clear:gathering:0:none:none",
-            "affix_clear:gathering:bogus:3:none:none",
-            "affix_clear:gathering:efficiency:6:none:none",
-            "affix_clear:gathering:efficiency:x:none:none",
-            "affix_clear:bogus:efficiency:3:none:none",
+            "affix_clear:gathering:bogus:3:none:none:----",
+            "affix_clear:gathering:efficiency:6:none:none:----",
+            "affix_clear:gathering:efficiency:x:none:none:----",
+            "affix_clear:bogus:efficiency:3:none:none:----",
         ):
             inter, dispatch, render = await self._click(cid)
             inter.response.defer.assert_not_awaited()
@@ -3038,7 +3038,7 @@ class TestSacrificeModalOpen(unittest.IsolatedAsyncioTestCase):
         inter = MagicMock()
         inter.guild_id = int(ALL_TEST_ENV["DISCORD_GUILD_ID"])
         inter.user.id = 12345
-        inter.component.custom_id = "sacrifice_material:gathering:normal:1"
+        inter.component.custom_id = "sacrifice_material:gathering:normal:1:----"
         inter.response.send_modal = AsyncMock()
         with patch("cogs.actions.get_connection", return_value=conn_cm):
             await ActionsCog(bot=MagicMock()).on_button_click(inter)
@@ -3077,7 +3077,7 @@ class TestSacrificeModalSubmit(unittest.IsolatedAsyncioTestCase):
     async def test_modal_submit_calls_sacrifice_and_renders(self):
         from cogs.actions import ActionsCog
 
-        inter = self._make_modal_inter("modal_sacrifice:gathering:normal:1", "3")
+        inter = self._make_modal_inter("modal_sacrifice:gathering:normal:1:----", "3")
         sacrifice_result = {"type": "sacrifice", "sacrificed": 3, "gear_type": "gathering", "risky_failed_levels_after": 3}
         with (
             patch("cogs.actions.get_connection", return_value=self._make_db_cm()),
@@ -3094,7 +3094,7 @@ class TestSacrificeModalSubmit(unittest.IsolatedAsyncioTestCase):
     async def test_modal_submit_invalid_input_returns_error_result(self):
         from cogs.actions import ActionsCog
 
-        inter = self._make_modal_inter("modal_sacrifice:gathering:normal:1", "not_a_number")
+        inter = self._make_modal_inter("modal_sacrifice:gathering:normal:1:----", "not_a_number")
         with (
             patch("cogs.actions.get_connection", return_value=self._make_db_cm()),
             patch("cogs.actions.gear_manager.sacrifice_material", new=AsyncMock()),
@@ -3110,7 +3110,7 @@ class TestSacrificeModalSubmit(unittest.IsolatedAsyncioTestCase):
     async def test_modal_submit_does_not_dispatch_notification(self):
         from cogs.actions import ActionsCog
 
-        inter = self._make_modal_inter("modal_sacrifice:gathering:normal:1", "5")
+        inter = self._make_modal_inter("modal_sacrifice:gathering:normal:1:----", "5")
         sacrifice_result = {"type": "sacrifice", "sacrificed": 5, "gear_type": "gathering", "risky_failed_levels_after": 5}
         with (
             patch("cogs.actions.get_connection", return_value=self._make_db_cm()),
@@ -3164,54 +3164,54 @@ class TestPreserveGearSelectState(DatabaseTestCase):
 
         rows = build_gear_components("building", "risky", True, self._player_gear(), 5, materials=3, count="inf")
         ids = self._ids(rows)
-        self.assertIn("gear_type_select:risky:inf", ids)
-        self.assertIn("sacrifice_material:building:risky:inf", ids)
+        self.assertIn("gear_type_select:risky:inf:----", ids)
+        self.assertIn("sacrifice_material:building:risky:inf:----", ids)
 
     def test_renderer_uses_none_sentinels_without_mode_and_count(self):
         from cogs.ui_renderer import build_gear_components
 
         rows = build_gear_components(None, None, False, self._player_gear(), 5)
-        self.assertIn("gear_type_select:none:none", self._ids(rows))
+        self.assertIn("gear_type_select:none:none:----", self._ids(rows))
 
     async def test_tool_type_change_keeps_mode_and_count(self):
-        inter = await self._dispatch_dropdown("gear_type_select:risky:inf", "gathering")
+        inter = await self._dispatch_dropdown("gear_type_select:risky:inf:----", "gathering")
 
         components = self._rendered(inter)
         defaults = self._defaults(components)
         self.assertEqual(defaults["upgrade_mode_select"], ["risky"])
         self.assertEqual(defaults["upgrade_count_select"], ["inf"])
-        self.assertIn("attempt_upgrade:gathering:risky:inf", self._ids(components))
+        self.assertIn("attempt_upgrade:gathering:risky:inf:----", self._ids(components))
 
     async def test_tool_type_change_without_mode_and_count_has_no_defaults(self):
-        inter = await self._dispatch_dropdown("gear_type_select:none:none", "gathering")
+        inter = await self._dispatch_dropdown("gear_type_select:none:none:----", "gathering")
 
         defaults = self._defaults(self._rendered(inter))
         self.assertEqual(defaults["upgrade_mode_select"], [])
         self.assertEqual(defaults["upgrade_count_select"], [])
 
     async def test_tool_type_select_with_invalid_state_does_not_render(self):
-        for cid in ("gear_type_select:bogus:inf", "gear_type_select:risky:bogus", "gear_type_select", "gear_type_select:risky"):
+        for cid in ("gear_type_select:bogus:inf:----", "gear_type_select:risky:bogus:----", "gear_type_select", "gear_type_select:risky"):
             inter = await self._dispatch_dropdown(cid, "gathering")
             inter.edit_original_response.assert_not_awaited()
 
     async def test_mode_chosen_before_tool_type_survives_tool_type_choice(self):
-        inter = await self._dispatch_dropdown("upgrade_mode_select:none:none", "risky")
+        inter = await self._dispatch_dropdown("upgrade_mode_select:none:none:----", "risky")
 
         components = self._rendered(inter)
         self.assertEqual(self._defaults(components)["upgrade_mode_select"], ["risky"])
-        self.assertIn("gear_type_select:risky:none", self._ids(components))
+        self.assertIn("gear_type_select:risky:none:----", self._ids(components))
 
-        inter = await self._dispatch_dropdown("gear_type_select:risky:none", "building")
+        inter = await self._dispatch_dropdown("gear_type_select:risky:none:----", "building")
         components = self._rendered(inter)
         self.assertEqual(self._defaults(components)["upgrade_mode_select"], ["risky"])
-        self.assertIn("attempt_upgrade:building:risky:none", self._ids(components))
+        self.assertIn("attempt_upgrade:building:risky:none:----", self._ids(components))
 
     async def test_count_chosen_before_tool_type_survives_tool_type_choice(self):
-        inter = await self._dispatch_dropdown("upgrade_count_select:none:none", "inf")
+        inter = await self._dispatch_dropdown("upgrade_count_select:none:none:----", "inf")
 
         components = self._rendered(inter)
         self.assertEqual(self._defaults(components)["upgrade_count_select"], ["inf"])
-        self.assertIn("gear_type_select:none:inf", self._ids(components))
+        self.assertIn("gear_type_select:none:inf:----", self._ids(components))
 
     async def test_sacrifice_button_opens_modal_carrying_mode_and_count(self):
         from cogs.actions import ActionsCog
@@ -3219,17 +3219,17 @@ class TestPreserveGearSelectState(DatabaseTestCase):
         inter = MagicMock()
         inter.guild_id = int(ALL_TEST_ENV["DISCORD_GUILD_ID"])
         inter.user.id = 12345
-        inter.component.custom_id = "sacrifice_material:building:risky:inf"
+        inter.component.custom_id = "sacrifice_material:building:risky:inf:----"
         inter.response.send_modal = AsyncMock()
         await ActionsCog(bot=MagicMock()).on_button_click(inter)
 
         modal = inter.response.send_modal.call_args.args[0]
-        self.assertEqual(modal.custom_id, "modal_sacrifice:building:risky:inf")
+        self.assertEqual(modal.custom_id, "modal_sacrifice:building:risky:inf:----")
 
     async def test_sacrifice_button_ignores_old_and_invalid_formats(self):
         from cogs.actions import ActionsCog
 
-        for cid in ("sacrifice_material:building", "sacrifice_material:building:bogus:inf"):
+        for cid in ("sacrifice_material:building", "sacrifice_material:building:bogus:inf:----"):
             inter = MagicMock()
             inter.guild_id = int(ALL_TEST_ENV["DISCORD_GUILD_ID"])
             inter.user.id = 12345
@@ -3244,7 +3244,7 @@ class TestPreserveGearSelectState(DatabaseTestCase):
         inter = MagicMock()
         inter.guild_id = int(ALL_TEST_ENV["DISCORD_GUILD_ID"])
         inter.user.id = 12345
-        inter.custom_id = "modal_sacrifice:building:risky:inf"
+        inter.custom_id = "modal_sacrifice:building:risky:inf:----"
         inter.text_values = {"sacrifice_amount": "2"}
         inter.response.edit_message = AsyncMock()
         result = {"type": "sacrifice", "sacrificed": 2, "gear_type": "building", "risky_failed_levels_after": 2}
@@ -3255,12 +3255,12 @@ class TestPreserveGearSelectState(DatabaseTestCase):
         defaults = self._defaults(components)
         self.assertEqual(defaults["upgrade_mode_select"], ["risky"])
         self.assertEqual(defaults["upgrade_count_select"], ["inf"])
-        self.assertIn("attempt_upgrade:building:risky:inf", self._ids(components))
+        self.assertIn("attempt_upgrade:building:risky:inf:----", self._ids(components))
 
     async def test_sacrifice_submit_ignores_old_and_invalid_formats(self):
         from cogs.actions import ActionsCog
 
-        for cid in ("modal_sacrifice:building", "modal_sacrifice:building:bogus:inf"):
+        for cid in ("modal_sacrifice:building", "modal_sacrifice:building:bogus:inf:----"):
             inter = MagicMock()
             inter.guild_id = int(ALL_TEST_ENV["DISCORD_GUILD_ID"])
             inter.user.id = 12345
@@ -3332,16 +3332,16 @@ class TestPreserveAffixState(DatabaseTestCase):
         )
         ids = self._ids(rows)
         for cid in (
-            "affix_gear_select:risky:inf",
-            "affix_slot_select:gathering:risky:inf",
-            "affix_clear:gathering:efficiency:3:risky:inf",
+            "affix_gear_select:risky:inf:----",
+            "affix_slot_select:gathering:risky:inf:----",
+            "affix_clear:gathering:efficiency:3:risky:inf:----",
             "affix_extract:gathering:risky:inf",
             "open_auto_affix:gathering:risky:inf",
-            "back_to_gear:gathering:risky:inf",
+            "back_to_gear:gathering:risky:inf:----",
         ):
             self.assertIn(cid, ids)
         rows = build_affix_components("gathering", self._player_gear(), 10, affixes, 2, mode="risky", count="inf")
-        self.assertIn("affix_clear:gathering:none:none:risky:inf", self._ids(rows))
+        self.assertIn("affix_clear:gathering:none:none:risky:inf:----", self._ids(rows))
 
     async def test_round_trip_from_gear_screen_keeps_mode_and_count(self):
         from cogs.ui_renderer import build_gear_components
@@ -3351,11 +3351,11 @@ class TestPreserveAffixState(DatabaseTestCase):
             "building", "risky", True, self._player_gear(), 5, materials=3, max_slots=1, count="inf",
         )
         open_id = self._id_with_prefix(gear_rows, "open_affix_mgmt:")
-        self.assertEqual(open_id, "open_affix_mgmt:building:risky:inf")
+        self.assertEqual(open_id, "open_affix_mgmt:building:risky:inf:----")
 
         inter = await self._click(open_id)
         gear_select_id = self._id_with_prefix(self._rendered(inter), "affix_gear_select:")
-        self.assertEqual(gear_select_id, "affix_gear_select:risky:inf")
+        self.assertEqual(gear_select_id, "affix_gear_select:risky:inf:----")
 
         inter = await self._select(gear_select_id, "gathering")
         extract_id = self._id_with_prefix(self._rendered(inter), "affix_extract:")
@@ -3363,7 +3363,7 @@ class TestPreserveAffixState(DatabaseTestCase):
 
         inter = await self._click(extract_id)
         back_id = self._id_with_prefix(self._rendered(inter), "back_to_gear:")
-        self.assertEqual(back_id, "back_to_gear:gathering:risky:inf")
+        self.assertEqual(back_id, "back_to_gear:gathering:risky:inf:----")
 
         inter = await self._click(back_id)
         components = self._rendered(inter)
@@ -3373,10 +3373,10 @@ class TestPreserveAffixState(DatabaseTestCase):
         }
         self.assertEqual(defaults["upgrade_mode_select"], ["risky"])
         self.assertEqual(defaults["upgrade_count_select"], ["inf"])
-        self.assertIn("attempt_upgrade:gathering:risky:inf", self._ids(components))
+        self.assertIn("attempt_upgrade:gathering:risky:inf:----", self._ids(components))
 
     async def test_back_to_gear_without_tool_type_keeps_mode_and_count(self):
-        inter = await self._click("back_to_gear:none:risky:inf")
+        inter = await self._click("back_to_gear:none:risky:inf:----")
 
         components = self._rendered(inter)
         self.assertEqual([o.value for o in components[1].children[0].options if o.default], ["risky"])
@@ -3397,13 +3397,13 @@ class TestPreserveAffixState(DatabaseTestCase):
             )
             await db.commit()
 
-        inter = await self._select("affix_slot_select:gathering:risky:inf", "efficiency:3")
+        inter = await self._select("affix_slot_select:gathering:risky:inf:----", "efficiency:3")
         clear_id = self._id_with_prefix(self._rendered(inter), "affix_clear:")
-        self.assertEqual(clear_id, "affix_clear:gathering:efficiency:3:risky:inf")
+        self.assertEqual(clear_id, "affix_clear:gathering:efficiency:3:risky:inf:----")
 
         inter = await self._click(clear_id)
         components = self._rendered(inter)
-        self.assertIn("back_to_gear:gathering:risky:inf", self._ids(components))
+        self.assertIn("back_to_gear:gathering:risky:inf:----", self._ids(components))
         async with get_connection() as db:
             from managers import affix_manager
             remaining = [a["slot_index"] for a in await affix_manager.get_affixes(db, "12345", "gathering")]
@@ -3413,13 +3413,13 @@ class TestPreserveAffixState(DatabaseTestCase):
         from cogs.actions import ActionsCog
 
         for cid in (
-            "back_to_gear:gathering:bogus:inf",
+            "back_to_gear:gathering:bogus:inf:----",
             "back_to_gear:gathering",
-            "open_affix_mgmt:building:bogus:inf",
+            "open_affix_mgmt:building:bogus:inf:----",
             "open_affix_mgmt:building",
             "affix_extract:gathering:risky:bogus",
             "affix_extract:gathering",
-            "affix_clear:gathering:efficiency:3:bogus:inf",
+            "affix_clear:gathering:efficiency:3:bogus:inf:----",
             "affix_clear:gathering:efficiency:3",
             "open_auto_affix:gathering:bogus:inf",
             "open_auto_affix:gathering",
@@ -3431,9 +3431,9 @@ class TestPreserveAffixState(DatabaseTestCase):
                 inter.response.defer.assert_not_awaited()
                 inter.edit_original_response.assert_not_awaited()
         for cid, value in (
-            ("affix_gear_select:bogus:inf", "gathering"),
+            ("affix_gear_select:bogus:inf:----", "gathering"),
             ("affix_gear_select", "gathering"),
-            ("affix_slot_select:gathering:risky:bogus", "efficiency:3"),
+            ("affix_slot_select:gathering:risky:bogus:----", "efficiency:3"),
             ("affix_slot_select:gathering", "efficiency:3"),
         ):
             with self.subTest(cid=cid):
@@ -3475,7 +3475,7 @@ class TestPreserveAffixState(DatabaseTestCase):
         self.assertEqual(back_affix_id, "back_to_affix:gathering:risky:inf")
         inter = await self._click(back_affix_id)
         back_gear_id = self._id_with_prefix(self._rendered(inter), "back_to_gear:")
-        self.assertEqual(back_gear_id, "back_to_gear:gathering:risky:inf")
+        self.assertEqual(back_gear_id, "back_to_gear:gathering:risky:inf:----")
         inter = await self._click(back_gear_id)
         components = self._rendered(inter)
         self.assertEqual([o.value for o in components[1].children[0].options if o.default], ["risky"])
@@ -3498,7 +3498,7 @@ class TestPreserveAffixState(DatabaseTestCase):
             "cogs.actions.affix_manager.random.choice", return_value="efficiency"
         ), patch("cogs.actions.affix_manager.random.randint", return_value=1):
             await cog.on_button_click(inter)
-        self.assertIn("back_to_gear:gathering:risky:inf", self._ids(self._rendered(inter)))
+        self.assertIn("back_to_gear:gathering:risky:inf:----", self._ids(self._rendered(inter)))
 
     async def test_auto_affix_run_extraction_failure_keeps_mode_and_count(self):
         from cogs.actions import ActionsCog
@@ -3519,7 +3519,7 @@ class TestPreserveAffixState(DatabaseTestCase):
     def test_affix_gear_select_routes_by_prefix(self):
         from cogs.actions import _is_own_dropdown
 
-        self.assertTrue(_is_own_dropdown("affix_gear_select:risky:inf"))
+        self.assertTrue(_is_own_dropdown("affix_gear_select:risky:inf:----"))
         self.assertFalse(_is_own_dropdown("affix_gear_select"))
 
 
@@ -3537,19 +3537,19 @@ class TestSacrificeButton(unittest.TestCase):
         from cogs.ui_renderer import build_gear_components
         rows = build_gear_components("gathering", "normal", True, self._player_gear(), gear_cap=10, materials=5)
         custom_ids = [c.custom_id for row in rows for c in row.children]
-        self.assertIn("sacrifice_material:gathering:normal:none", custom_ids)
+        self.assertIn("sacrifice_material:gathering:normal:none:----", custom_ids)
 
     def test_sacrifice_button_disabled_when_no_materials(self):
         from cogs.ui_renderer import build_gear_components
         rows = build_gear_components("gathering", "normal", True, self._player_gear(), gear_cap=10, materials=0)
         buttons = {c.custom_id: c for row in rows for c in row.children}
-        self.assertTrue(buttons["sacrifice_material:gathering:normal:none"].disabled)
+        self.assertTrue(buttons["sacrifice_material:gathering:normal:none:----"].disabled)
 
     def test_sacrifice_button_enabled_when_materials_available(self):
         from cogs.ui_renderer import build_gear_components
         rows = build_gear_components("gathering", "normal", True, self._player_gear(), gear_cap=10, materials=3)
         buttons = {c.custom_id: c for row in rows for c in row.children}
-        self.assertFalse(buttons["sacrifice_material:gathering:normal:none"].disabled)
+        self.assertFalse(buttons["sacrifice_material:gathering:normal:none:----"].disabled)
 
     def test_sacrifice_result_shown_in_embed(self):
         from cogs.ui_renderer import build_gear_embed
@@ -3574,7 +3574,7 @@ class TestGearUpgradeNotificationTargetLevel(unittest.IsolatedAsyncioTestCase):
         inter.guild_id = int(ALL_TEST_ENV["DISCORD_GUILD_ID"])
         inter.user.id = 12345
         inter.user.display_name = "TestUser"
-        inter.component.custom_id = "attempt_upgrade:gathering:risky:1"
+        inter.component.custom_id = "attempt_upgrade:gathering:risky:1:----"
         inter.response.defer = AsyncMock()
         inter.edit_original_response = AsyncMock()
         return inter
@@ -4158,6 +4158,261 @@ class TestPreserveAutoToolHours(DatabaseTestCase):
         for cid in ("auto_tool_type_select:abc", "auto_tool_type_select"):
             inter = await self._dispatch(cid, "combat")
             inter.edit_original_response.assert_not_awaited()
+
+
+class TestExtractConditionCode(DatabaseTestCase):
+    """The {ax} extraction-condition code survives every gear-screen and affix-management interaction."""
+
+    TARGETS = (None, "any", "efficiency", "material_drop", "upgrade_success", "upgrade_material_refund", "cycle_time_reduce")
+    VALUES = (None, 1, 2, 3, 4, 5)
+    SOURCES = (None, "tool", "universal")
+    SCOPES = (None, "one", "all")
+
+    def test_encode_decode_round_trips_every_combination(self):
+        from cogs.ui_renderer import decode_extract_code, encode_extract_code
+
+        for target in self.TARGETS:
+            for value in self.VALUES:
+                for source in self.SOURCES:
+                    for scope in self.SCOPES:
+                        code = encode_extract_code(target, value, source, scope)
+                        self.assertEqual(len(code), 4)
+                        self.assertEqual(decode_extract_code(code), (target, value, source, scope))
+
+    def test_encode_matches_documented_table(self):
+        from cogs.ui_renderer import encode_extract_code
+
+        self.assertEqual(encode_extract_code("any", 3, "tool", "all"), "a3ta")
+        self.assertEqual(encode_extract_code(None, None, None, None), "----")
+        self.assertEqual(encode_extract_code("efficiency", 1, "universal", "one"), "e1uo")
+        self.assertEqual(encode_extract_code("material_drop", 2, None, None), "m2--")
+        self.assertEqual(encode_extract_code("upgrade_success", 4, None, None), "s4--")
+        self.assertEqual(encode_extract_code("upgrade_material_refund", 5, None, None), "r5--")
+        self.assertEqual(encode_extract_code("cycle_time_reduce", None, None, None), "c---")
+
+    def test_decode_rejects_bad_length_and_undefined_characters(self):
+        from cogs.ui_renderer import decode_extract_code
+
+        for code in ("", "---", "-----", "a3t", "a3taa", "x3ta", "a0ta", "a6ta", "a3xa", "a3tx", "A3ta", "a3tA"):
+            self.assertIsNone(decode_extract_code(code), code)
+
+    def _ids(self, rows):
+        return [c.custom_id for row in rows for c in row.children if hasattr(c, "custom_id")]
+
+    def _gear_rows(self, gear="gathering", ax="a3ta"):
+        from cogs.ui_renderer import build_gear_components
+
+        return build_gear_components(
+            gear, "risky", True, {"gathering": 30, "building": 0, "combat": 0, "research": 0}, 10,
+            materials=3, max_slots=2, count="inf", ax=ax,
+        )
+
+    def _affix_rows(self, ax="a3ta"):
+        from cogs.ui_renderer import build_affix_components
+
+        affixes = [{"slot_index": 0, "affix_type": "efficiency", "value": 3}]
+        return build_affix_components(
+            "gathering", {"gathering": 30, "building": 0, "combat": 0, "research": 0}, 10, affixes, 2,
+            selected_group=("efficiency", 3), mode="risky", count="inf", ax=ax,
+        )
+
+    def test_gear_components_carry_ax(self):
+        ids = self._ids(self._gear_rows())
+        for cid in (
+            "gear_type_select:risky:inf:a3ta",
+            "upgrade_mode_select:gathering:inf:a3ta",
+            "upgrade_count_select:gathering:risky:a3ta",
+            "attempt_upgrade:gathering:risky:inf:a3ta",
+            "sacrifice_material:gathering:risky:inf:a3ta",
+            "open_affix_mgmt:gathering:risky:inf:a3ta",
+        ):
+            self.assertIn(cid, ids)
+
+    def test_affix_components_carry_ax(self):
+        ids = self._ids(self._affix_rows())
+        for cid in (
+            "affix_gear_select:risky:inf:a3ta",
+            "affix_slot_select:gathering:risky:inf:a3ta",
+            "affix_clear:gathering:efficiency:3:risky:inf:a3ta",
+            "back_to_gear:gathering:risky:inf:a3ta",
+        ):
+            self.assertIn(cid, ids)
+
+    def test_auto_affix_entry_and_exit_keep_existing_format(self):
+        ids = self._ids(self._affix_rows())
+        self.assertIn("open_auto_affix:gathering:risky:inf", ids)
+
+    def test_all_custom_ids_fit_discord_limit_in_longest_combination(self):
+        from cogs.ui_renderer import build_affix_components, build_gear_components, encode_extract_code
+
+        ax = encode_extract_code("upgrade_material_refund", 5, "universal", "all")
+        player_gear = {"gathering": 30, "building": 30, "combat": 30, "research": 30}
+        affixes = [{"slot_index": 0, "affix_type": "upgrade_material_refund", "value": 5}]
+        gear_rows = build_gear_components(
+            "gathering", "buffer", True, player_gear, 10, materials=3, max_slots=2, count="inf", ax=ax,
+        )
+        affix_rows = build_affix_components(
+            "gathering", player_gear, 10, affixes, 2,
+            selected_group=("upgrade_material_refund", 5), mode="buffer", count="inf", ax=ax,
+        )
+        for cid in self._ids(gear_rows) + self._ids(affix_rows):
+            self.assertLessEqual(len(cid), 100, cid)
+        self.assertEqual(
+            max(len(cid) for cid in self._ids(affix_rows)),
+            len(f"affix_clear:gathering:upgrade_material_refund:5:buffer:inf:{ax}"),
+        )
+
+    def test_embed_shows_extract_setting_line_when_tool_selected(self):
+        from cogs.ui_renderer import build_gear_embed
+
+        info = {"gear_level": 3, "target_level": 4, "gear_cap": 10}
+        cases = {
+            "a3ta": "抽取設定：任意 3+ ｜ 工具素材 ｜ 所有空格",
+            "e5uo": "抽取設定：行動效率 5 ｜ 萬能素材 ｜ 僅一格",
+            "a3t-": "抽取設定：未設定",
+            "----": "抽取設定：未設定",
+        }
+        for ax, line in cases.items():
+            self.assertIn(line, build_gear_embed(info, "gathering", ax=ax).description, ax)
+
+    def test_embed_hides_extract_setting_line_without_tool(self):
+        from cogs.ui_renderer import build_gear_embed
+
+        self.assertNotIn("抽取設定", build_gear_embed({}, None, ax="a3ta").description)
+
+    def test_extract_setting_line_precedes_result_text(self):
+        from cogs.ui_renderer import build_gear_embed
+
+        info = {"gear_level": 3, "target_level": 4, "gear_cap": 10}
+        desc = build_gear_embed(info, "gathering", {"success": True, "new_level": 4}, ax="a3ta").description
+        self.assertLess(desc.index("抽取設定"), desc.index("強化成功"))
+
+    def _inter(self, cid, value=None, modal=False):
+        inter = MagicMock()
+        inter.guild_id = int(ALL_TEST_ENV["DISCORD_GUILD_ID"])
+        inter.user.id = 12345
+        inter.user.display_name = "TestUser"
+        if modal:
+            inter.custom_id = cid
+            inter.text_values = {"sacrifice_amount": value}
+        else:
+            inter.component.custom_id = cid
+        inter.values = [value] if value is not None else []
+        inter.response.defer = AsyncMock()
+        inter.response.send_modal = AsyncMock()
+        inter.response.edit_message = AsyncMock()
+        inter.edit_original_response = AsyncMock()
+        return inter
+
+    async def _run(self, handler, cid, value=None, modal=False):
+        from cogs.actions import ActionsCog
+
+        inter = self._inter(cid, value, modal)
+        with patch.object(ActionsCog, "_render_gear", new=AsyncMock()) as gear, \
+                patch.object(ActionsCog, "_render_affix", new=AsyncMock()) as affix, \
+                patch("cogs.actions.notification.dispatch_events", new=AsyncMock()):
+            await getattr(ActionsCog(bot=MagicMock()), handler)(inter)
+        return inter, gear, affix
+
+    async def test_dropdowns_pass_ax_to_next_render(self):
+        cases = (
+            ("gear_type_select:risky:inf:a3ta", "building", "gear", ("building",), {"mode": "risky", "count": "inf", "ax": "a3ta"}),
+            ("upgrade_mode_select:gathering:inf:a3ta", "buffer", "gear", ("gathering",), {"mode": "buffer", "count": "inf", "ax": "a3ta"}),
+            ("upgrade_mode_select:none:none:a3ta", "buffer", "gear", (None,), {"mode": "buffer", "count": None, "ax": "a3ta"}),
+            ("upgrade_count_select:gathering:risky:a3ta", "5", "gear", ("gathering",), {"mode": "risky", "count": "5", "ax": "a3ta"}),
+            ("affix_gear_select:risky:inf:a3ta", "gathering", "affix", ("gathering",), {"mode": "risky", "count": "inf", "ax": "a3ta"}),
+        )
+        for cid, value, screen, args, kwargs in cases:
+            _, gear, affix = await self._run("on_dropdown", cid, value)
+            render = gear if screen == "gear" else affix
+            render.assert_awaited_once()
+            self.assertEqual(render.await_args.args[1:], args, cid)
+            self.assertEqual(render.await_args.kwargs, kwargs, cid)
+
+    async def test_affix_slot_select_passes_ax(self):
+        _, _, affix = await self._run("on_dropdown", "affix_slot_select:gathering:risky:inf:a3ta", "efficiency:3")
+        self.assertEqual(affix.await_args.kwargs["ax"], "a3ta")
+
+    async def test_buttons_pass_ax_to_next_render(self):
+        cases = (
+            ("attempt_upgrade:gathering:risky:1:a3ta", "gear"),
+            ("open_affix_mgmt:gathering:risky:inf:a3ta", "affix"),
+            ("affix_clear:gathering:efficiency:3:risky:inf:a3ta", "affix"),
+            ("back_to_gear:gathering:risky:inf:a3ta", "gear"),
+            ("back_to_gear:none:risky:inf:a3ta", "gear"),
+        )
+        for cid, screen in cases:
+            _, gear, affix = await self._run("on_button_click", cid)
+            render = gear if screen == "gear" else affix
+            render.assert_awaited_once()
+            self.assertEqual(render.await_args.kwargs["ax"], "a3ta", cid)
+
+    async def test_sacrifice_modal_round_trip_carries_ax(self):
+        inter, _, _ = await self._run("on_button_click", "sacrifice_material:gathering:risky:inf:a3ta")
+        modal = inter.response.send_modal.call_args.args[0]
+        self.assertEqual(modal.custom_id, "modal_sacrifice:gathering:risky:inf:a3ta")
+        _, gear, _ = await self._run("on_modal_submit", "modal_sacrifice:gathering:risky:inf:a3ta", "abc", modal=True)
+        gear.assert_awaited_once()
+        self.assertEqual(gear.await_args.kwargs["ax"], "a3ta")
+
+    async def test_invalid_or_missing_ax_is_ignored(self):
+        bad_buttons = (
+            "attempt_upgrade:gathering:risky:1:a3t",
+            "attempt_upgrade:gathering:risky:1:x3ta",
+            "attempt_upgrade:gathering:risky:1",
+            "open_affix_mgmt:gathering:risky:inf:a0ta",
+            "open_affix_mgmt:gathering:risky:inf",
+            "affix_clear:gathering:efficiency:3:risky:inf:a3tz",
+            "affix_clear:gathering:efficiency:3:risky:inf",
+            "back_to_gear:gathering:risky:inf:a3taa",
+            "back_to_gear:gathering:risky:inf",
+            "sacrifice_material:gathering:risky:inf:a3t",
+            "sacrifice_material:gathering:risky:inf",
+        )
+        for cid in bad_buttons:
+            inter, gear, affix = await self._run("on_button_click", cid)
+            gear.assert_not_awaited()
+            affix.assert_not_awaited()
+            inter.response.defer.assert_not_awaited()
+            inter.response.send_modal.assert_not_awaited()
+        bad_dropdowns = (
+            ("gear_type_select:risky:inf:a3t", "gathering"),
+            ("gear_type_select:risky:inf", "gathering"),
+            ("upgrade_mode_select:gathering:inf:x3ta", "risky"),
+            ("upgrade_mode_select:gathering:inf", "risky"),
+            ("upgrade_count_select:gathering:risky:a3tz", "5"),
+            ("upgrade_count_select:gathering:risky", "5"),
+            ("affix_gear_select:risky:inf:a3t", "gathering"),
+            ("affix_gear_select:risky:inf", "gathering"),
+            ("affix_slot_select:gathering:risky:inf:a3t", "efficiency:3"),
+            ("affix_slot_select:gathering:risky:inf", "efficiency:3"),
+        )
+        for cid, value in bad_dropdowns:
+            _, gear, affix = await self._run("on_dropdown", cid, value)
+            gear.assert_not_awaited()
+            affix.assert_not_awaited()
+        _, gear, _ = await self._run("on_modal_submit", "modal_sacrifice:gathering:risky:inf:a3t", "1", modal=True)
+        gear.assert_not_awaited()
+        _, gear, _ = await self._run("on_modal_submit", "modal_sacrifice:gathering:risky:inf", "1", modal=True)
+        gear.assert_not_awaited()
+
+    async def test_render_gear_embeds_ax_in_embed_and_components(self):
+        from cogs.actions import ActionsCog
+        from database.schema import get_connection
+        from core.utils import dt_str
+
+        now = dt_str(datetime.now(timezone.utc))
+        async with get_connection() as db:
+            await db.execute(
+                "INSERT INTO players (user_id, created_at, updated_at, ap_full_time, materials_gathering, gear_gathering) VALUES (?, ?, ?, ?, ?, ?)",
+                ("12345", now, now, now, 10, 3),
+            )
+            await db.commit()
+        inter = self._inter("x")
+        await ActionsCog(bot=MagicMock())._render_gear(inter, "gathering", mode="risky", count="inf", ax="a3ta")
+        kwargs = inter.edit_original_response.call_args.kwargs
+        self.assertIn("抽取設定：任意 3+ ｜ 工具素材 ｜ 所有空格", kwargs["embed"].description)
+        self.assertIn("attempt_upgrade:gathering:risky:inf:a3ta", self._ids(kwargs["components"]))
 
 
 if __name__ == "__main__":

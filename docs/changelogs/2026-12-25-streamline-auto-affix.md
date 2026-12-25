@@ -128,7 +128,7 @@ Task 1 (carry state) -> Task 2 (direct entry) -> Task 3 (upgrade + extract)
                                               -> Task 5 (remove affix_extracted)
 ```
 
-- [ ] Task 1: 抽取條件跨畫面保留（`src/cogs/ui_renderer.py`、`src/cogs/actions.py`；tests: `tests/test_discord_commands.py`、`tests/test_discord_notifications.py`）
+- [x] Task 1: 抽取條件跨畫面保留（`src/cogs/ui_renderer.py`、`src/cogs/actions.py`；tests: `tests/test_discord_commands.py`、`tests/test_discord_notifications.py`）
   - AC: 編碼與解碼函式符合「抽取條件代碼」表。每個合法組合（含未選定）編碼後解碼得到原值；長度不是 4 或含未定義字元時解碼失敗。
   - AC: 工具強化與詞條管理路由表中帶 `{ax}` 的既有元件（`upgrade_and_extract` 與 `open_auto_affix` 除外）依新格式輸出與解析，`{ax}` 不合法時忽略該互動。
   - AC: 改工具類型、強化模式、執行次數、獻祭、強化、清除詞條、進出詞條管理後，抽取條件不變。自動抽取的進出與 `back_to_affix` 維持現有格式，由 Task 2 改寫。
