@@ -600,6 +600,7 @@ def build_gear_embed(
     affixes: list | None = None,
     max_slots: int = 0,
     ax: str = EMPTY_EXTRACT_CODE,
+    extract_result: dict | None = None,
 ) -> disnake.Embed:
     if gear_type is None:
         return disnake.Embed(description="🔨 工具強化\n請選擇工具類型與強化模式", color=disnake.Color.blue())
@@ -695,6 +696,15 @@ def build_gear_embed(
             else:
                 lines.append(f"\n❌ 強化失敗。保底計數 +1")
 
+    if extract_result is not None:
+        extract_texts = {
+            "filled": f"✨ 抽到 {fmt_num(extract_result.get('n', 0))} 個詞條",
+            "not_capped": "✨ 尚未強化到頂，未抽取",
+            "no_slot": "✨ 沒有空槽，未抽取",
+            "error": "⚠️ 抽取失敗，素材與詞條未變更。",
+        }
+        lines.append(("" if result is not None else "\n") + extract_texts[extract_result["status"]])
+
     color = disnake.Color.green() if (result and result.get("success")) else disnake.Color.blue()
     return disnake.Embed(description="\n".join(lines), color=color)
 
@@ -757,6 +767,8 @@ def build_gear_components(
     _gt = gear_type or "none"
     _m = mode or "none"
     _c = count or "none"
+    occupied_slots = {a.get("slot_index") for a in (affixes or []) if 0 <= a.get("slot_index", -1) < max_slots}
+    has_empty_slot = any(slot not in occupied_slots for slot in range(max_slots))
 
     rows = [
         disnake.ui.ActionRow(
@@ -788,16 +800,24 @@ def build_gear_components(
                 disabled=not can_attempt or mode is None or count is None,
             ),
             disnake.ui.Button(
-                label="🩸 獻祭素材",
-                style=disnake.ButtonStyle.danger,
-                custom_id=f"sacrifice_material:{_gt}:{_m}:{_c}:{ax}",
-                disabled=(materials == 0),
+                label="✨ 自動抽取",
+                style=disnake.ButtonStyle.success,
+                custom_id=f"open_auto_affix:{_gt}:{_m}:{_c}:{ax}",
+                disabled=not has_empty_slot,
             ),
+        ),
+        disnake.ui.ActionRow(
             disnake.ui.Button(
                 label="🔮 詞條管理",
                 style=disnake.ButtonStyle.primary,
                 custom_id=f"open_affix_mgmt:{_gt}:{_m}:{_c}:{ax}",
                 disabled=(max_slots == 0),
+            ),
+            disnake.ui.Button(
+                label="🩸 獻祭素材",
+                style=disnake.ButtonStyle.danger,
+                custom_id=f"sacrifice_material:{_gt}:{_m}:{_c}:{ax}",
+                disabled=(materials == 0),
             ),
             disnake.ui.Button(
                 label="← 返回",
@@ -872,13 +892,8 @@ def build_affix_components(
         for g in ("gathering", "building", "combat", "research")
     ]
 
-    is_full = len(affixes) >= max_slots
     _gt = gear_type or "none"
-    _mc = f"{mode or 'none'}:{count or 'none'}"
-    _mca = f"{_mc}:{ax}"
-    has_selected_gear = gear_type is not None and player_gear.get(gear_type, 0) > 0
-    occupied_slots = {a.get("slot_index") for a in affixes if 0 <= a.get("slot_index", -1) < max_slots}
-    has_empty_slot = any(slot not in occupied_slots for slot in range(max_slots))
+    _mca = f"{mode or 'none'}:{count or 'none'}:{ax}"
 
     rows = [
         disnake.ui.ActionRow(
@@ -927,18 +942,6 @@ def build_affix_components(
                     if selected_group is not None else f"affix_clear:{_gt}:none:none:{_mca}"
                 ),
                 disabled=(selected_group is None),
-            ),
-            disnake.ui.Button(
-                label="✨ 抽取詞條",
-                style=disnake.ButtonStyle.primary,
-                custom_id=f"affix_extract:{_gt}:{_mc}",
-                disabled=is_full,
-            ),
-            disnake.ui.Button(
-                label="✨ 自動抽取",
-                style=disnake.ButtonStyle.success,
-                custom_id=f"open_auto_affix:{_gt}:{_mc}",
-                disabled=not (has_selected_gear and has_empty_slot),
             ),
             disnake.ui.Button(
                 label="← 返回",
@@ -1052,8 +1055,8 @@ def build_auto_affix_components(
     rows.append(disnake.ui.ActionRow(
         disnake.ui.Button(label="✅ 開始自動抽取", style=disnake.ButtonStyle.success,
                           custom_id=confirm_id, disabled=not (valid_gear and complete and has_empty_slot and enough_material and valid_token)),
-        disnake.ui.Button(label="← 返回詞條管理", style=disnake.ButtonStyle.secondary,
-                          custom_id=f"back_to_affix:{gear}:{mode_count}"),
+        disnake.ui.Button(label="← 返回工具強化", style=disnake.ButtonStyle.secondary,
+                          custom_id=f"back_to_gear:{gear}:{mode_count}:{encode_extract_code(target_affix_type, min_value, material_source, scope)}"),
     ))
     return rows
 

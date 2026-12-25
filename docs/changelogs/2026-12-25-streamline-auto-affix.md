@@ -134,7 +134,7 @@ Task 1 (carry state) -> Task 2 (direct entry) -> Task 3 (upgrade + extract)
   - AC: 改工具類型、強化模式、執行次數、獻祭、強化、清除詞條、進出詞條管理後，抽取條件不變。自動抽取的進出與 `back_to_affix` 維持現有格式，由 Task 2 改寫。
   - AC: 工具強化 Embed 在選定工具後顯示抽取設定列，格式見 `docs/discord/ui-renderer.md`。
   - AC: 所有 custom_id 在最長組合下不超過 100 字元。
-- [ ] Task 2: 工具強化畫面直接進入自動抽取，詞條管理只保留清除（`src/cogs/ui_renderer.py`、`src/cogs/actions.py`；tests: `tests/test_discord_commands.py`）
+- [x] Task 2: 工具強化畫面直接進入自動抽取，詞條管理只保留清除（`src/cogs/ui_renderer.py`、`src/cogs/actions.py`；tests: `tests/test_discord_commands.py`）
   - AC: 工具強化畫面有兩列按鈕，順序與停用條件見 `docs/discord/ui-renderer.md`；`🔁 強化+抽取` 由 Task 3 加入。
   - AC: 開啟自動抽取時帶入目前的工具，4 個選單預先選中 `{ax}` 的條件。
   - AC: 自動抽取畫面的返回按鈕為 `← 返回工具強化`，回到工具強化畫面並保留目前選擇的條件。

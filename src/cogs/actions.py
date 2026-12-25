@@ -23,6 +23,7 @@ from cogs.ui_renderer import (
     build_trial_target_components,
     build_trial_target_embed,
     decode_extract_code,
+    encode_extract_code,
     fmt_num,
 )
 from core import notification
@@ -34,7 +35,7 @@ from database.schema import get_connection
 from managers import affix_manager, auto_tool_manager, building_manager, gear_manager, player_manager, trial_manager
 
 _OWN_BUTTONS = frozenset({"burst_execute", "open_gear_upgrade", "open_trial_start", "open_auto_tool", "back_to_main"})
-_OWN_BUTTON_PREFIXES = ("confirm_action:", "attempt_upgrade:", "clear_affix:", "sacrifice_material:", "open_affix_mgmt:", "affix_extract:", "affix_clear:", "back_to_gear:", "auto_tool_confirm:", "trial_target_page:", "open_auto_affix:", "back_to_affix:", "auto_affix_run:")
+_OWN_BUTTON_PREFIXES = ("confirm_action:", "attempt_upgrade:", "clear_affix:", "sacrifice_material:", "open_affix_mgmt:", "affix_clear:", "back_to_gear:", "auto_tool_confirm:", "trial_target_page:", "open_auto_affix:", "auto_affix_run:")
 _OWN_DROPDOWNS = frozenset({"action_select", "building_target_select", "trial_target_select"})
 _OWN_DROPDOWN_PREFIXES = ("gear_type_select:", "affix_gear_select:", "upgrade_mode_select:", "upgrade_count_select:", "affix_slot_select:", "auto_tool_type_select:", "auto_tool_target_select:", "auto_tool_add_select:", "auto_tool_sub_select:", "auto_affix_target:", "auto_affix_value:", "auto_affix_material:", "auto_affix_scope:")
 _OWN_MODAL_PREFIXES = ("modal_sacrifice:",)
@@ -225,6 +226,7 @@ class ActionsCog(commands.Cog):
     async def _render_gear(
         self, inter, gear_type: str | None, *, mode: str | None = None, count: str | None = None,
         result: dict | None = None, respond=None, ax: str = EMPTY_EXTRACT_CODE,
+        extract_result: dict | None = None,
     ) -> None:
         user_id = str(inter.user.id)
         now = datetime.now(timezone.utc)
@@ -257,7 +259,10 @@ class ActionsCog(commands.Cog):
 
         player_gear = _make_player_gear(row)
 
-        embed = build_gear_embed(upgrade_info, gear_type, result, affixes=affixes, max_slots=max_slots, ax=ax)
+        embed = build_gear_embed(
+            upgrade_info, gear_type, result, affixes=affixes, max_slots=max_slots, ax=ax,
+            extract_result=extract_result,
+        )
         components = build_gear_components(
             gear_type, mode, upgrade_info["can_attempt"], player_gear, upgrade_info["gear_cap"],
             affixes=affixes, max_slots=max_slots, materials=upgrade_info["materials"], count=count, ax=ax,
@@ -639,32 +644,6 @@ class ActionsCog(commands.Cog):
                 await notification.dispatch_events(self.bot, [gear_event])
             await self._render_gear(inter, gear_type, mode=mode, count=count, result=result, ax=ax)
 
-        elif cid.startswith("extract_affix:"):
-            parts = cid.split(":")
-            gear_type = parts[1] if len(parts) > 1 else ""
-            if gear_type not in _VALID_GEAR_TYPES:
-                return
-            await inter.response.defer()
-            now = datetime.now(timezone.utc)
-            affix_event = None
-            async with get_connection() as db:
-                gear_level = await player_manager.get_gear_level(db, user_id, gear_type)
-                try:
-                    result = await affix_manager.extract_affix(db, user_id, gear_type, gear_level, now)
-                    await db.commit()
-                    affix_event = {
-                        "type": "affix_extracted",
-                        "user_display_name": inter.user.display_name,
-                        "gear_type": gear_type,
-                        "affix_type": result["affix_type"],
-                        "value": result["value"],
-                    }
-                except ValueError:
-                    pass
-            if affix_event:
-                await notification.dispatch_events(self.bot, [affix_event])
-            await self._render_gear(inter, gear_type)
-
         elif cid.startswith("clear_affix:"):
             parts = cid.split(":")
             if len(parts) < 3:
@@ -686,23 +665,19 @@ class ActionsCog(commands.Cog):
             if parts[1] not in _VALID_GEAR_TYPES or state is None:
                 return
             await inter.response.defer()
-            await self._render_affix(inter, None, mode=state[0], count=state[1], ax=state[2])
+            await self._render_affix(inter, parts[1], mode=state[0], count=state[1], ax=state[2])
 
         elif cid.startswith("open_auto_affix:"):
             parts = cid.split(":")
-            if len(parts) != 4 or parts[1] not in (*_VALID_GEAR_TYPES, "none") or _parse_mode_count(parts[2], parts[3]) is None:
-                return
-            await inter.response.defer()
-            mode, count = _parse_mode_count(parts[2], parts[3])
-            await self._render_auto_affix(inter, None if parts[1] == "none" else parts[1], mode=mode, count=count)
-
-        elif cid.startswith("back_to_affix:"):
-            parts = cid.split(":")
-            state = _parse_mode_count(parts[2], parts[3]) if len(parts) == 4 else None
+            state = _parse_gear_state(parts[2], parts[3], parts[4]) if len(parts) == 5 else None
             if parts[1] not in (*_VALID_GEAR_TYPES, "none") or state is None:
                 return
             await inter.response.defer()
-            await self._render_affix(inter, None if parts[1] == "none" else parts[1], mode=state[0], count=state[1])
+            target, min_value, source, scope = decode_extract_code(state[2])
+            await self._render_auto_affix(
+                inter, None if parts[1] == "none" else parts[1], target_affix_type=target,
+                min_value=min_value, material_source=source, scope=scope, mode=state[0], count=state[1],
+            )
 
         elif cid.startswith("auto_affix_run:"):
             registered_id = self._auto_affix_confirmations.get(user_id)
@@ -801,34 +776,11 @@ class ActionsCog(commands.Cog):
                         ],
                     }
                 await notification.dispatch_events(self.bot, [event])
-            await self._render_affix(inter, gear, mode=mode, count=count)
-
-        elif cid.startswith("affix_extract:"):
-            parts = cid.split(":")
-            gear_type = parts[1]
-            state = _parse_mode_count(parts[2], parts[3]) if len(parts) == 4 else None
-            if gear_type not in _VALID_GEAR_TYPES or state is None:
-                return
-            await inter.response.defer()
-            now = datetime.now(timezone.utc)
-            affix_event = None
-            async with get_connection() as db:
-                gear_level = await player_manager.get_gear_level(db, user_id, gear_type)
-                try:
-                    result = await affix_manager.extract_affix(db, user_id, gear_type, gear_level, now)
-                    await db.commit()
-                    affix_event = {
-                        "type": "affix_extracted",
-                        "user_display_name": inter.user.display_name,
-                        "gear_type": gear_type,
-                        "affix_type": result["affix_type"],
-                        "value": result["value"],
-                    }
-                except ValueError:
-                    pass
-            if affix_event:
-                await notification.dispatch_events(self.bot, [affix_event])
-            await self._render_affix(inter, gear_type, mode=state[0], count=state[1])
+            await self._render_gear(
+                inter, gear, mode=mode, count=count,
+                ax=encode_extract_code(target, int(value), source, scope),
+                extract_result={"status": "filled", "n": sum(1 for r in committed if r.get("affix"))},
+            )
 
         elif cid.startswith("affix_clear:"):
             parts = cid.split(":")
