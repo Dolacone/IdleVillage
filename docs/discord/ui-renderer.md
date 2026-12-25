@@ -1,7 +1,7 @@
 ---
 title: "Module: ui-renderer"
 doc_type: module
-last_reviewed: 2026-11-24
+last_reviewed: 2026-12-25
 source_paths:
   - src/cogs/ui_renderer.py
   - src/cogs/actions.py
@@ -237,7 +237,24 @@ Embed 顯示標題、運行中自動工具清單（`{工具}：到期 <t:{unix}:
 詞條槽（{used}/{max_slots}）
 {affix_label}: {total}%
 ...
+
+抽取設定：{effect} {value} ｜ {source} ｜ {scope}
+
+{result}
 ```
+
+選定工具後顯示抽取設定列。4 個條件都選定時顯示如 `抽取設定：任意 3+ ｜ 工具素材 ｜ 所有空格`，否則顯示 `抽取設定：未設定`。條件文字與自動抽取設定畫面的選項相同。
+
+抽取結果附加在 `{result}` 的強化結果之後，每次一行：
+
+| 情況 | 文字 |
+| :--- | :--- |
+| 至少執行一格 | `✨ 抽到 {n} 個詞條` |
+| 強化+抽取後仍未達等級上限 | `✨ 尚未強化到頂，未抽取` |
+| 沒有空槽 | `✨ 沒有空槽，未抽取` |
+| 第一格就 raise | `⚠️ 抽取失敗，素材與詞條未變更。` |
+
+`{n}` 為實際填入詞條的格數，未抽中的格子不計入；全部未抽中時為 `0`。
 
 詞條槽區塊只在 `max_slots > 0` 時顯示。區塊下方顯示詞條合計，不逐槽列出，規則見「詞條顯示」。
 
@@ -251,28 +268,36 @@ Embed 顯示標題、運行中自動工具清單（`{工具}：到期 <t:{unix}:
 UI 不得因二進位浮點誤差少顯示 1%。例如 `GEAR_RATE_LOSS_PER_LEVEL=0.10`
 時，Lv6、保底 0、鐵齒 0 的顯示為 `成功率：40%（+保底0% +鐵齒0%）= 40%`。
 
-工具類型 Dropdown（custom_id: `gear_type_select:{mode}:{count}`）每個選項附帶描述：
+工具類型 Dropdown（custom_id: `gear_type_select:{mode}:{count}:{ax}`）每個選項附帶描述：
 - 未達上限：`Lv{n} → Lv{n+1}: {action_label}產出 +{n×pct}% → +{(n+1)×pct}%`（pct = floor(GEAR_BONUS_PER_LEVEL × 100)）
 - 已達上限：`已達等級上限 Lv{cap}`
 
-強化模式 Dropdown（custom_id: `upgrade_mode_select:{gear_type}:{count}`）每個選項附帶描述：
+強化模式 Dropdown（custom_id: `upgrade_mode_select:{gear_type}:{count}:{ax}`）每個選項附帶描述：
 - 標準：`正常強化：消耗全額素材，成功升級，失敗保底+1`
 - 墊檔：`消耗一半素材，直接獲得一個保底計數，不進行強化`
 - 鐵齒：`僅消耗 1 個素材，成功 +1~+3（50/35/15%），失敗則工具等級與 pity 均歸零`
 
-執行次數 Dropdown（custom_id: `upgrade_count_select:{gear_type}:{mode}`）選項為 1 / 5 / 10 / 20 / 無限，value 為 `1`、`5`、`10`、`20`、`inf`。`{mode}` 與 `{count}` 未選定時為 `none`。
+執行次數 Dropdown（custom_id: `upgrade_count_select:{gear_type}:{mode}:{ax}`）選項為 1 / 5 / 10 / 20 / 無限，value 為 `1`、`5`、`10`、`20`、`inf`。`{mode}` 與 `{count}` 未選定時為 `none`。`{ax}` 格式見 `discord/command-handler.md`「抽取條件代碼」。
 
 初始狀態：從主介面開啟時，工具類型、強化模式與執行次數 Dropdown 均不預設選中任何選項；
-三個按鈕（🎲 強化工具、🩸 獻祭素材、🔮 詞條管理）在工具類型未選定前均 disabled。
+除 `← 返回` 外的按鈕在工具類型未選定前均 disabled。
 
-- **Button**：`🎲 強化工具`（Green，custom_id: `attempt_upgrade:{gear_type}:{mode}:{count}`，禁用條件：素材不足 / AP 不足 / 已達上限 / 強化模式或執行次數未選定）
-- **Button**：`🩸 獻祭素材`（Red，禁用條件：所選工具類型素材 == 0）；custom_id: `sacrifice_material:{gear_type}:{mode}:{count}`；與 🎲 強化工具、← 返回 **同一 ActionRow**，不佔新列
+按鈕分兩列：
+
+```
+row3 [🎲 強化工具] [✨ 自動抽取] [🔁 強化+抽取]
+row4 [🔮 詞條管理] [🩸 獻祭素材] [← 返回]
+```
+
+- **Button**：`🎲 強化工具`（Green，custom_id: `attempt_upgrade:{gear_type}:{mode}:{count}:{ax}`，禁用條件：素材不足 / AP 不足 / 已達上限 / 強化模式或執行次數未選定）
+- **Button**：`✨ 自動抽取`（Green，custom_id: `open_auto_affix:{gear_type}:{mode}:{count}:{ax}`，禁用條件：無空槽或工具等級未解鎖詞條槽）
+- **Button**：`🔁 強化+抽取`（Green，custom_id: `upgrade_and_extract:{gear_type}:{mode}:{count}:{ax}`），禁用條件：
+  - 抽取條件未全部選定。
+  - 未達等級上限時：與 `🎲 強化工具` 相同。
+  - 已達等級上限時：沒有空槽，或所選抽取素材不足一次抽選。
+- **Button**：`🔮 詞條管理`（Blue，custom_id: `open_affix_mgmt:{gear_type}:{mode}:{count}:{ax}`，禁用條件：`max_slots == 0`）；開啟的詞條管理畫面選中目前的工具
+- **Button**：`🩸 獻祭素材`（Red，禁用條件：所選工具類型素材 == 0）；custom_id: `sacrifice_material:{gear_type}:{mode}:{count}:{ax}`
 - **Button**：`← 返回`（Gray）
-
-### 詞條管理入口
-
-- **Button**：`🔮 詞條管理`（Blue，custom_id: `open_affix_mgmt:{gear_type}:{mode}:{count}`，禁用條件：`max_slots == 0`）；位於工具強化子選單與 `🎲 強化工具` / `🩸 獻祭素材` / `← 返回` 同一列
-- 點擊後切到獨立的詞條管理畫面；開啟時工具類型 Dropdown（`affix_gear_select`）不預設選中任何選項
 
 ### 詞條管理畫面
 
@@ -295,7 +320,7 @@ UI 不得因二進位浮點誤差少顯示 1%。例如 `GEAR_RATE_LOSS_PER_LEVEL
 
 `詞條合計` 與分組清單只在 `max_slots > 0` 時顯示。合計與分組規則見「詞條顯示」。畫面不顯示槽號。
 
-詞條管理畫面每個元件的 custom_id 結尾都帶工具強化的 `:{mode}:{count}`（未選為 `none`），下列格式省略此結尾。
+詞條管理畫面每個元件的 custom_id 結尾都帶工具強化的 `:{mode}:{count}:{ax}`（模式與次數未選為 `none`），下列格式省略此結尾。
 
 - **Dropdown**：工具類型（custom_id: `affix_gear_select`）
   - 選項描述沿用工具強化畫面的等級/效率預覽
@@ -304,11 +329,9 @@ UI 不得因二進位浮點誤差少顯示 1%。例如 `GEAR_RATE_LOSS_PER_LEVEL
   - 選項格式：`{affix_label}（+{value}%） x {count}`，順序與分組清單相同
   - 分組超過 25 組時，依數值由低到高取前 25 組（同數值依名稱對照表順序），再依分組清單順序排列；placeholder 為 `選擇要清除的詞條...（另有 {n} 組未列出）`
 - **Button**：`🗑️ 清除詞條`（Red，custom_id: `affix_clear:{gear_type}:{affix_type}:{value}`，未選定時為 `affix_clear:{gear_type}:none:none`，禁用條件：尚未選定分組）
-- **Button**：`✨ 抽取詞條`（Blue，custom_id: `affix_extract:{gear_type}`，禁用條件：詞條槽已滿）
-- **Button**：`✨ 自動抽取`（Green，custom_id: `open_auto_affix:{gear_type}`，禁用條件：無空槽或工具等級未解鎖詞條槽）
 - **Button**：`← 返回`（Gray，custom_id: `back_to_gear:{gear_type}`）
 
-抽取/清除的素材消耗若該類型素材不足，自動用萬能素材補足差額（兩者相加仍不足時執行才報錯），比照工具強化子選單；按鈕 disabled 條件不含素材是否足夠的判斷。
+清除的素材消耗若該類型素材不足，自動用萬能素材補足差額（兩者相加仍不足時執行才報錯），比照工具強化子選單；按鈕 disabled 條件不含素材是否足夠的判斷。
 
 ### 詞條顯示
 
@@ -339,15 +362,16 @@ row0 選擇目標效果...  (任意 / 行動效率 / 素材掉落 / 強化成功
 row1 選擇目標數值...  (1+ ~ 5)
 row2 選擇花費素材...  (工具素材 / 萬能素材)
 row3 選擇抽取數量...  (僅一格 / 所有空格)
-row4 [✅ 開始自動抽取] [← 返回詞條管理]
+row4 [✅ 開始自動抽取] [← 返回工具強化]
 ```
 
-- 四個選單都不預設選中。Embed 依序顯示目標效果、目標數值、花費素材、抽取數量，未選定顯示 `未選擇`。
+- 四個選單預先選中工具強化畫面帶入的抽取條件，未選定的欄位不預設選中。Embed 依序顯示目標效果、目標數值、花費素材、抽取數量，未選定顯示 `未選擇`。
 - 下拉選單與確認按鈕在 custom_id 中攜帶完整狀態 `{gear}:{target}:{value}:{source}:{scope}`，結尾另帶工具強化的 `:{mode}:{count}`。`{target}` 為 `any` 或詞條代碼，`{scope}` 為 `one` 或 `all`，未選定為 `none`。
 - 確認按鈕在設定不完整、沒有空槽或所選素材不足時停用。
 - `auto_affix_run:{gear}:{target}:{value}:{source}:{scope}:{expected_slot}:{token}:{mode}:{count}` 會執行一次批次。renderer 接收 8 字元 URL-safe token，並將確認 ID 綁定設定頁顯示的第一個空槽；沒有空槽時使用 `none` 並停用按鈕。沒有有效 token 時確認也停用。
 - 僅一格：只保存第一條符合條件的詞條；耗盡時保持空槽。
 - 所有空格：從第一個空槽開始逐格以相同條件抽取。某格耗盡仍未抽中時停止，該格與之後的空槽保持空的。
+- 返回按鈕（Gray，custom_id: `back_to_gear:{gear}:{mode}:{count}:{ax}`）與抽取完成後都回到工具強化子選單，保留目前選擇的條件。
 - 結果由 notification 模組發布一則摘要。
 
 ## 管理員介面 Embed（/idlevillage-manage）
@@ -392,6 +416,8 @@ Row 1 — 四個 `ButtonStyle.secondary` 按鈕：
 `{target_user_id}` 為目標玩家的 Discord user ID（字串）。
 
 ## Changelog
+
+- 2026-12-25: 工具強化子選單新增 `✨ 自動抽取`、`🔁 強化+抽取` 與抽取設定列，按鈕改為兩列；詞條管理開啟時選中目前工具，移除 `✨ 抽取詞條` 與 `✨ 自動抽取`。
 
 - 2026-11-24: 工具強化三個選單互相保留已選值，獻祭與詞條管理返回也保留強化模式與執行次數；詞條管理與自動抽取的 custom_id 結尾帶 `:{mode}:{count}`；自動工具改工具或建設目標保留時數。
 - 2026-11-16: 新增「數字格式」：所有玩家可見數字加千分位 `,`；試煉目標選單 label 加 `,`，value 不變。

@@ -1,7 +1,7 @@
 ---
 title: "Module: formula"
 doc_type: module
-last_reviewed: 2026-08-15
+last_reviewed: 2026-12-25
 source_paths:
   - src/core/formula.py
 ---
@@ -83,7 +83,6 @@ Discord UI 顯示使用繁體中文。資料庫與程式內部 enum 一律使用
 | `GEAR_MIN_SUCCESS_RATE` | `managers/gear-manager.md` |
 | `GEAR_RATE_LOSS_PER_LEVEL` | `managers/gear-manager.md` |
 | `AFFIX_SLOT_INTERVAL` | `managers/affix-manager.md` |
-| `AFFIX_EXTRACT_COST` | `managers/affix-manager.md` |
 | `AFFIX_CLEAR_COST` | `managers/affix-manager.md` |
 | `TRIAL_DURATION_SECONDS` | `managers/trial-manager.md` |
 | `TRIAL_COOLDOWN_SECONDS` | `managers/trial-manager.md` |

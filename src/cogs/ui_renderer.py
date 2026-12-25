@@ -64,6 +64,42 @@ AFFIX_TYPE_LABELS = {
 UI_BUILDING_TARGETS = ("gathering_field", "workshop", "hunting_ground")
 TRIAL_TARGETS_PER_PAGE = 25
 
+_EXTRACT_TARGET_CODES = {
+    "any": "a", "efficiency": "e", "material_drop": "m", "upgrade_success": "s",
+    "upgrade_material_refund": "r", "cycle_time_reduce": "c",
+}
+_EXTRACT_SOURCE_CODES = {"tool": "t", "universal": "u"}
+_EXTRACT_SCOPE_CODES = {"one": "o", "all": "a"}
+EMPTY_EXTRACT_CODE = "----"
+
+
+def encode_extract_code(
+    target: str | None, value: int | None, source: str | None, scope: str | None
+) -> str:
+    return (
+        _EXTRACT_TARGET_CODES.get(target, "-")
+        + (str(value) if value in range(1, 6) else "-")
+        + _EXTRACT_SOURCE_CODES.get(source, "-")
+        + _EXTRACT_SCOPE_CODES.get(scope, "-")
+    )
+
+
+def decode_extract_code(code: str) -> tuple[str | None, int | None, str | None, str | None] | None:
+    if len(code) != 4:
+        return None
+    tables = (
+        {v: k for k, v in _EXTRACT_TARGET_CODES.items()},
+        {str(n): n for n in range(1, 6)},
+        {v: k for k, v in _EXTRACT_SOURCE_CODES.items()},
+        {v: k for k, v in _EXTRACT_SCOPE_CODES.items()},
+    )
+    decoded = []
+    for char, table in zip(code, tables):
+        if char != "-" and char not in table:
+            return None
+        decoded.append(table.get(char))
+    return tuple(decoded)
+
 
 def fmt_num(value: int | float) -> str:
     if isinstance(value, float):
@@ -545,6 +581,17 @@ def _build_affix_section(affixes: list, max_slots: int) -> str:
     return "\n" + "\n".join(lines)
 
 
+def _extract_setting_line(ax: str) -> str:
+    target, value, source, scope = decode_extract_code(ax) or (None,) * 4
+    if None in (target, value, source, scope):
+        return "抽取設定：未設定"
+    effect = "任意" if target == "any" else AFFIX_TYPE_LABELS[target]
+    value_label = str(value) if value == 5 else f"{value}+"
+    source_label = {"tool": "工具素材", "universal": "萬能素材"}[source]
+    scope_label = {"one": "僅一格", "all": "所有空格"}[scope]
+    return f"抽取設定：{effect} {value_label} ｜ {source_label} ｜ {scope_label}"
+
+
 def build_gear_embed(
     upgrade_info: dict,
     gear_type: str | None,
@@ -552,6 +599,8 @@ def build_gear_embed(
     *,
     affixes: list | None = None,
     max_slots: int = 0,
+    ax: str = EMPTY_EXTRACT_CODE,
+    extract_result: dict | None = None,
 ) -> disnake.Embed:
     if gear_type is None:
         return disnake.Embed(description="🔨 工具強化\n請選擇工具類型與強化模式", color=disnake.Color.blue())
@@ -628,6 +677,8 @@ def build_gear_embed(
             + "\n".join(_build_affix_summary(current_affixes))
         )
 
+    lines.append("\n" + _extract_setting_line(ax))
+
     if result is not None:
         if result.get("type") == "sacrifice":
             n = result.get("sacrificed", 0)
@@ -644,6 +695,15 @@ def build_gear_embed(
                 lines.append(f"\n💀 鐵齒失敗！等級與保底計數歸零")
             else:
                 lines.append(f"\n❌ 強化失敗。保底計數 +1")
+
+    if extract_result is not None:
+        extract_texts = {
+            "filled": f"✨ 抽到 {fmt_num(extract_result.get('n', 0))} 個詞條",
+            "not_capped": "✨ 尚未強化到頂，未抽取",
+            "no_slot": "✨ 沒有空槽，未抽取",
+            "error": "⚠️ 抽取失敗，素材與詞條未變更。",
+        }
+        lines.append(("" if result is not None else "\n") + extract_texts[extract_result["status"]])
 
     color = disnake.Color.green() if (result and result.get("success")) else disnake.Color.blue()
     return disnake.Embed(description="\n".join(lines), color=color)
@@ -669,6 +729,8 @@ def build_gear_components(
     max_slots: int = 0,
     materials: int = 0,
     count: str | None = None,
+    ax: str = EMPTY_EXTRACT_CODE,
+    universal_materials: int = 0,
 ) -> list:
     bonus_pct = math.floor(get_env_float("GEAR_BONUS_PER_LEVEL") * 100)
 
@@ -706,25 +768,35 @@ def build_gear_components(
     _gt = gear_type or "none"
     _m = mode or "none"
     _c = count or "none"
+    occupied_slots = {a.get("slot_index") for a in (affixes or []) if 0 <= a.get("slot_index", -1) < max_slots}
+    has_empty_slot = any(slot not in occupied_slots for slot in range(max_slots))
+    extract_state = decode_extract_code(ax)
+    if gear_type is None or extract_state is None or None in extract_state:
+        combo_disabled = True
+    elif player_gear.get(gear_type, 0) < gear_cap:
+        combo_disabled = not can_attempt or mode is None or count is None
+    else:
+        source_enough = materials >= 1 if extract_state[2] == "tool" else universal_materials >= 5
+        combo_disabled = not has_empty_slot or not source_enough
 
     rows = [
         disnake.ui.ActionRow(
             disnake.ui.StringSelect(
-                custom_id=f"gear_type_select:{_m}:{_c}",
+                custom_id=f"gear_type_select:{_m}:{_c}:{ax}",
                 placeholder="選擇工具類型...",
                 options=gear_options,
             )
         ),
         disnake.ui.ActionRow(
             disnake.ui.StringSelect(
-                custom_id=f"upgrade_mode_select:{_gt}:{_c}",
+                custom_id=f"upgrade_mode_select:{_gt}:{_c}:{ax}",
                 placeholder="選擇強化模式...",
                 options=mode_options,
             )
         ),
         disnake.ui.ActionRow(
             disnake.ui.StringSelect(
-                custom_id=f"upgrade_count_select:{_gt}:{_m}",
+                custom_id=f"upgrade_count_select:{_gt}:{_m}:{ax}",
                 placeholder="選擇執行次數...",
                 options=count_options,
             )
@@ -733,20 +805,34 @@ def build_gear_components(
             disnake.ui.Button(
                 label="🎲 強化工具",
                 style=disnake.ButtonStyle.success,
-                custom_id=f"attempt_upgrade:{_gt}:{_m}:{_c}",
+                custom_id=f"attempt_upgrade:{_gt}:{_m}:{_c}:{ax}",
                 disabled=not can_attempt or mode is None or count is None,
+            ),
+            disnake.ui.Button(
+                label="✨ 自動抽取",
+                style=disnake.ButtonStyle.success,
+                custom_id=f"open_auto_affix:{_gt}:{_m}:{_c}:{ax}",
+                disabled=not has_empty_slot,
+            ),
+            disnake.ui.Button(
+                label="🔁 強化+抽取",
+                style=disnake.ButtonStyle.success,
+                custom_id=f"upgrade_and_extract:{_gt}:{_m}:{_c}:{ax}",
+                disabled=combo_disabled,
+            ),
+        ),
+        disnake.ui.ActionRow(
+            disnake.ui.Button(
+                label="🔮 詞條管理",
+                style=disnake.ButtonStyle.primary,
+                custom_id=f"open_affix_mgmt:{_gt}:{_m}:{_c}:{ax}",
+                disabled=(max_slots == 0),
             ),
             disnake.ui.Button(
                 label="🩸 獻祭素材",
                 style=disnake.ButtonStyle.danger,
-                custom_id=f"sacrifice_material:{_gt}:{_m}:{_c}",
+                custom_id=f"sacrifice_material:{_gt}:{_m}:{_c}:{ax}",
                 disabled=(materials == 0),
-            ),
-            disnake.ui.Button(
-                label="🔮 詞條管理",
-                style=disnake.ButtonStyle.primary,
-                custom_id=f"open_affix_mgmt:{_gt}:{_m}:{_c}",
-                disabled=(max_slots == 0),
             ),
             disnake.ui.Button(
                 label="← 返回",
@@ -796,6 +882,7 @@ def build_affix_components(
     selected_group: tuple[str, int] | None = None,
     mode: str | None = None,
     count: str | None = None,
+    ax: str = EMPTY_EXTRACT_CODE,
 ) -> list:
     bonus_pct = math.floor(get_env_float("GEAR_BONUS_PER_LEVEL") * 100)
 
@@ -820,17 +907,13 @@ def build_affix_components(
         for g in ("gathering", "building", "combat", "research")
     ]
 
-    is_full = len(affixes) >= max_slots
     _gt = gear_type or "none"
-    _mc = f"{mode or 'none'}:{count or 'none'}"
-    has_selected_gear = gear_type is not None and player_gear.get(gear_type, 0) > 0
-    occupied_slots = {a.get("slot_index") for a in affixes if 0 <= a.get("slot_index", -1) < max_slots}
-    has_empty_slot = any(slot not in occupied_slots for slot in range(max_slots))
+    _mca = f"{mode or 'none'}:{count or 'none'}:{ax}"
 
     rows = [
         disnake.ui.ActionRow(
             disnake.ui.StringSelect(
-                custom_id=f"affix_gear_select:{_mc}",
+                custom_id=f"affix_gear_select:{_mca}",
                 placeholder="選擇工具類型...",
                 options=gear_options,
             )
@@ -857,7 +940,7 @@ def build_affix_components(
         rows.append(
             disnake.ui.ActionRow(
                 disnake.ui.StringSelect(
-                    custom_id=f"affix_slot_select:{_gt}:{_mc}",
+                    custom_id=f"affix_slot_select:{_gt}:{_mca}",
                     placeholder=placeholder,
                     options=affix_options,
                 )
@@ -870,27 +953,15 @@ def build_affix_components(
                 label="🗑️ 清除詞條",
                 style=disnake.ButtonStyle.danger,
                 custom_id=(
-                    f"affix_clear:{_gt}:{selected_group[0]}:{selected_group[1]}:{_mc}"
-                    if selected_group is not None else f"affix_clear:{_gt}:none:none:{_mc}"
+                    f"affix_clear:{_gt}:{selected_group[0]}:{selected_group[1]}:{_mca}"
+                    if selected_group is not None else f"affix_clear:{_gt}:none:none:{_mca}"
                 ),
                 disabled=(selected_group is None),
             ),
             disnake.ui.Button(
-                label="✨ 抽取詞條",
-                style=disnake.ButtonStyle.primary,
-                custom_id=f"affix_extract:{_gt}:{_mc}",
-                disabled=is_full,
-            ),
-            disnake.ui.Button(
-                label="✨ 自動抽取",
-                style=disnake.ButtonStyle.success,
-                custom_id=f"open_auto_affix:{_gt}:{_mc}",
-                disabled=not (has_selected_gear and has_empty_slot),
-            ),
-            disnake.ui.Button(
                 label="← 返回",
                 style=disnake.ButtonStyle.secondary,
-                custom_id=f"back_to_gear:{_gt}:{_mc}",
+                custom_id=f"back_to_gear:{_gt}:{_mca}",
             ),
         )
     )
@@ -999,8 +1070,8 @@ def build_auto_affix_components(
     rows.append(disnake.ui.ActionRow(
         disnake.ui.Button(label="✅ 開始自動抽取", style=disnake.ButtonStyle.success,
                           custom_id=confirm_id, disabled=not (valid_gear and complete and has_empty_slot and enough_material and valid_token)),
-        disnake.ui.Button(label="← 返回詞條管理", style=disnake.ButtonStyle.secondary,
-                          custom_id=f"back_to_affix:{gear}:{mode_count}"),
+        disnake.ui.Button(label="← 返回工具強化", style=disnake.ButtonStyle.secondary,
+                          custom_id=f"back_to_gear:{gear}:{mode_count}:{encode_extract_code(target_affix_type, min_value, material_source, scope)}"),
     ))
     return rows
 

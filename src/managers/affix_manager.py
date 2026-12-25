@@ -71,45 +71,6 @@ async def _spend_with_universal_fallback(
         await player_manager.spend_universal_material(db, user_id, shortfall, now)
 
 
-async def extract_affix(db, user_id: str, gear_type: str, gear_level: int, now: datetime) -> dict:
-    """
-    Extract one affix into the first empty slot.
-
-    Costs AFFIX_EXTRACT_COST of the corresponding material; own-type material is
-    spent first, any shortfall is drawn from universal material.
-    Raises ValueError if:
-      - gear_type is invalid
-      - no slots unlocked (gear_level < AFFIX_SLOT_INTERVAL)
-      - all unlocked slots are filled
-      - own-type + universal materials are insufficient
-    Returns {slot_index, affix_type, value}.
-    """
-    if gear_type not in GEAR_TYPES:
-        raise ValueError(f"Invalid gear_type: {gear_type!r}")
-
-    slots = slot_count(gear_level)
-    if slots == 0:
-        raise ValueError(f"No affix slots unlocked at gear level {gear_level}")
-
-    existing = await get_affixes(db, user_id, gear_type)
-    filled = {a["slot_index"] for a in existing}
-    empty_slot = next((i for i in range(slots) if i not in filled), None)
-    if empty_slot is None:
-        raise ValueError("All affix slots are full; clear one before extracting")
-
-    cost = get_env_int("AFFIX_EXTRACT_COST")
-    await _spend_with_universal_fallback(db, user_id, gear_type, cost, now)
-
-    affix_type = random.choice(AFFIX_TYPES)
-    value = random.randint(AFFIX_VALUE_MIN, AFFIX_VALUE_MAX)
-
-    await db.execute(
-        "INSERT INTO gear_affixes (user_id, gear_type, slot_index, affix_type, value) VALUES (?,?,?,?,?)",
-        (user_id, gear_type, empty_slot, affix_type, value),
-    )
-    return {"slot_index": empty_slot, "affix_type": affix_type, "value": value}
-
-
 async def auto_extract_affix(
     db, user_id: str, gear_type: str, gear_level: int, now: datetime, *,
     target_affix_type=None, min_value=1, material_source="tool", expected_slot: int | None = None,
