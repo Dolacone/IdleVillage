@@ -35,6 +35,14 @@ async def _insert_player(db, user_id: str, gear_type: str = GEAR, materials: int
     await db.commit()
 
 
+async def _insert_affix(db, user_id: str, slot_index: int, affix_type: str = "efficiency",
+                        value: int = 3, gear_type: str = GEAR) -> None:
+    await db.execute(
+        "INSERT INTO gear_affixes (user_id, gear_type, slot_index, affix_type, value) VALUES (?,?,?,?,?)",
+        (user_id, gear_type, slot_index, affix_type, value),
+    )
+
+
 class TestSlotCount(unittest.TestCase):
     def setUp(self):
         self._orig = {k: os.environ.get(k) for k in ALL_TEST_ENV}
@@ -77,126 +85,6 @@ REMOVED_AFFIX_TYPES = ("upgrade_ap_refund", "upgrade_cost_reduce")
 class TestAffixPool(unittest.TestCase):
     def test_pool_is_exactly_the_five_remaining_types(self):
         self.assertEqual(affix_manager.AFFIX_TYPES, REMAINING_AFFIX_TYPES)
-
-
-class TestExtractAffix(DatabaseTestCase):
-    async def asyncSetUp(self):
-        await super().asyncSetUp()
-        async with schema.get_connection() as db:
-            await _insert_player(db, USER, gear_level=10, materials=10)
-
-    async def test_extract_fills_slot_zero(self):
-        async with schema.get_connection() as db:
-            with patch("random.choice", return_value="efficiency"), \
-                 patch("random.randint", return_value=3):
-                result = await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
-            await db.commit()
-        self.assertEqual(result["slot_index"], 0)
-        self.assertEqual(result["affix_type"], "efficiency")
-        self.assertEqual(result["value"], 3)
-
-    async def test_extract_draws_only_from_remaining_types(self):
-        async with schema.get_connection() as db:
-            with patch("random.choice", wraps=random.choice) as choice:
-                await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
-        self.assertEqual(tuple(choice.call_args.args[0]), REMAINING_AFFIX_TYPES)
-
-    async def test_extract_consumes_material(self):
-        async with schema.get_connection() as db:
-            await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
-            await db.commit()
-            mats = await player_manager.get_material(db, USER, GEAR)
-        cost = int(os.environ["AFFIX_EXTRACT_COST"])
-        self.assertEqual(mats, 10 - cost)
-
-    async def test_extract_second_fills_slot_one(self):
-        async with schema.get_connection() as db:
-            await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
-            result2 = await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
-            await db.commit()
-        self.assertEqual(result2["slot_index"], 1)
-
-    async def test_extract_raises_when_no_slots_unlocked(self):
-        async with schema.get_connection() as db:
-            await _insert_player(db, "u2", gear_level=0, materials=10)
-            with self.assertRaises(ValueError, msg="no slots unlocked"):
-                await affix_manager.extract_affix(db, "u2", GEAR, 0, NOW)
-
-    async def test_extract_raises_when_all_slots_full(self):
-        async with schema.get_connection() as db:
-            await _insert_player(db, "u3", gear_level=5, materials=20)
-            await affix_manager.extract_affix(db, "u3", GEAR, 5, NOW)
-            await db.commit()
-            with self.assertRaises(ValueError, msg="slots full"):
-                await affix_manager.extract_affix(db, "u3", GEAR, 5, NOW)
-
-    async def test_extract_raises_on_insufficient_materials(self):
-        async with schema.get_connection() as db:
-            await _insert_player(db, "u4", gear_level=10, materials=0)
-            with self.assertRaises(ValueError):
-                await affix_manager.extract_affix(db, "u4", GEAR, 10, NOW)
-
-    async def test_extract_raises_on_invalid_gear_type(self):
-        async with schema.get_connection() as db:
-            with self.assertRaises(ValueError):
-                await affix_manager.extract_affix(db, USER, "invalid", 10, NOW)
-
-    async def test_extract_own_type_sufficient_ignores_universal(self):
-        cost = int(os.environ["AFFIX_EXTRACT_COST"])
-        async with schema.get_connection() as db:
-            await player_manager.set_universal_material(db, USER, 5, NOW)
-            await db.commit()
-            await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
-            await db.commit()
-            mats = await player_manager.get_material(db, USER, GEAR)
-            universal = await player_manager.get_universal_material(db, USER)
-        self.assertEqual(mats, 10 - cost)
-        self.assertEqual(universal, 5)
-
-    async def test_extract_uses_universal_for_shortfall(self):
-        cost = int(os.environ["AFFIX_EXTRACT_COST"])
-        async with schema.get_connection() as db:
-            await _insert_player(db, "u_uni", gear_level=10, materials=0)
-            await player_manager.set_universal_material(db, "u_uni", cost, NOW)
-            await db.commit()
-            result = await affix_manager.extract_affix(db, "u_uni", GEAR, 10, NOW)
-            await db.commit()
-            mats = await player_manager.get_material(db, "u_uni", GEAR)
-            universal = await player_manager.get_universal_material(db, "u_uni")
-        self.assertEqual(result["slot_index"], 0)
-        self.assertEqual(mats, 0)
-        self.assertEqual(universal, 0)
-
-    async def test_extract_mixes_own_type_then_universal(self):
-        # Force cost=2 so own-type (1) and universal must split; would fail if the
-        # deduction were universal-first (universal would drop by 2, mats stay at 1).
-        with patch.dict(os.environ, {"AFFIX_EXTRACT_COST": "2"}):
-            async with schema.get_connection() as db:
-                await _insert_player(db, "u_mix", gear_level=10, materials=1)
-                await player_manager.set_universal_material(db, "u_mix", 5, NOW)
-                await db.commit()
-                await affix_manager.extract_affix(db, "u_mix", GEAR, 10, NOW)
-                await db.commit()
-                mats = await player_manager.get_material(db, "u_mix", GEAR)
-                universal = await player_manager.get_universal_material(db, "u_mix")
-        self.assertEqual(mats, 0)
-        self.assertEqual(universal, 4)
-
-    async def test_extract_raises_when_combined_insufficient_and_no_spend(self):
-        cost = int(os.environ["AFFIX_EXTRACT_COST"])
-        async with schema.get_connection() as db:
-            await _insert_player(db, "u_short", gear_level=10, materials=cost - 1 if cost > 0 else 0)
-            await player_manager.set_universal_material(db, "u_short", 0, NOW)
-            await db.commit()
-            with self.assertRaises(ValueError):
-                await affix_manager.extract_affix(db, "u_short", GEAR, 10, NOW)
-            await db.commit()
-            mats = await player_manager.get_material(db, "u_short", GEAR)
-            universal = await player_manager.get_universal_material(db, "u_short")
-            affixes = await affix_manager.get_affixes(db, "u_short", GEAR)
-        self.assertEqual(mats, cost - 1 if cost > 0 else 0)
-        self.assertEqual(universal, 0)
-        self.assertEqual(affixes, [])
 
 
 class TestAutoExtractAffix(DatabaseTestCase):
@@ -433,12 +321,12 @@ class TestAutoExtractAffix(DatabaseTestCase):
     async def test_full_slots_and_no_unlocked_slot_reject_without_spending(self):
         async with schema.get_connection() as db:
             await _insert_player(db, "auto_full", gear_level=5, materials=100)
-            await affix_manager.extract_affix(db, "auto_full", GEAR, 5, NOW)
+            await _insert_affix(db, "auto_full", 0)
             await db.commit()
             with self.assertRaises(ValueError):
                 await affix_manager.auto_extract_affix(db, "auto_full", GEAR, 5, NOW)
             await db.rollback()
-            self.assertEqual(await player_manager.get_material(db, "auto_full", GEAR), 100 - int(os.environ["AFFIX_EXTRACT_COST"]))
+            self.assertEqual(await player_manager.get_material(db, "auto_full", GEAR), 100)
             with self.assertRaises(ValueError):
                 await affix_manager.auto_extract_affix(db, USER, GEAR, 0, NOW)
             await db.rollback()
@@ -559,7 +447,7 @@ class TestClearAffix(DatabaseTestCase):
         await super().asyncSetUp()
         async with schema.get_connection() as db:
             await _insert_player(db, USER, gear_level=10, materials=20)
-            await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
+            await _insert_affix(db, USER, 0)
             await db.commit()
 
     async def test_clear_removes_affix(self):
@@ -570,7 +458,7 @@ class TestClearAffix(DatabaseTestCase):
         self.assertEqual(affixes, [])
 
     async def test_clear_consumes_material(self):
-        before_mats = 20 - int(os.environ["AFFIX_EXTRACT_COST"])
+        before_mats = 20
         async with schema.get_connection() as db:
             await affix_manager.clear_affix(db, USER, GEAR, 0, 10, NOW)
             await db.commit()
@@ -594,8 +482,8 @@ class TestClearAffix(DatabaseTestCase):
                 await affix_manager.clear_affix(db, USER, "bad", 0, 10, NOW)
 
     async def _setup_player_with_affix(self, db, user_id, materials):
-        await _insert_player(db, user_id, gear_level=10, materials=materials + int(os.environ["AFFIX_EXTRACT_COST"]))
-        await affix_manager.extract_affix(db, user_id, GEAR, 10, NOW)
+        await _insert_player(db, user_id, gear_level=10, materials=materials)
+        await _insert_affix(db, user_id, 0)
         await db.commit()
 
     async def test_clear_own_type_sufficient_ignores_universal(self):
@@ -663,8 +551,8 @@ class TestClearAllAffixes(DatabaseTestCase):
     async def test_clear_all_removes_all_affixes(self):
         async with schema.get_connection() as db:
             await _insert_player(db, USER, gear_level=10, materials=10)
-            await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
-            await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
+            await _insert_affix(db, USER, 0)
+            await _insert_affix(db, USER, 1)
             await db.commit()
             await affix_manager.clear_all_affixes(db, USER, GEAR, NOW)
             await db.commit()
@@ -674,19 +562,19 @@ class TestClearAllAffixes(DatabaseTestCase):
     async def test_clear_all_no_cost(self):
         async with schema.get_connection() as db:
             await _insert_player(db, USER, gear_level=10, materials=2)
-            await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
+            await _insert_affix(db, USER, 0)
             await db.commit()
             await affix_manager.clear_all_affixes(db, USER, GEAR, NOW)
             await db.commit()
             mats = await player_manager.get_material(db, USER, GEAR)
-        self.assertEqual(mats, 2 - int(os.environ["AFFIX_EXTRACT_COST"]))
+        self.assertEqual(mats, 2)
 
     async def test_clear_all_only_affects_given_gear_type(self):
         async with schema.get_connection() as db:
             await _insert_player(db, USER, gear_level=10, materials=10)
             await _insert_player(db, USER, gear_type="combat", gear_level=10, materials=10)
-            await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
-            await affix_manager.extract_affix(db, USER, "combat", 10, NOW)
+            await _insert_affix(db, USER, 0)
+            await _insert_affix(db, USER, 0, gear_type="combat")
             await db.commit()
             await affix_manager.clear_all_affixes(db, USER, GEAR, NOW)
             await db.commit()
@@ -711,12 +599,8 @@ class TestGetAffixBonuses(DatabaseTestCase):
     async def test_bonuses_accumulate_same_type(self):
         async with schema.get_connection() as db:
             await _insert_player(db, USER, gear_level=10, materials=10)
-            with patch("random.choice", return_value="efficiency"), \
-                 patch("random.randint", return_value=2):
-                await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
-            with patch("random.choice", return_value="efficiency"), \
-                 patch("random.randint", return_value=3):
-                await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
+            await _insert_affix(db, USER, 0, value=2)
+            await _insert_affix(db, USER, 1, value=3)
             await db.commit()
             bonuses = await affix_manager.get_affix_bonuses(db, USER, GEAR)
         self.assertEqual(bonuses["efficiency"], 5)
@@ -724,9 +608,7 @@ class TestGetAffixBonuses(DatabaseTestCase):
     async def test_bonuses_per_gear_type_isolated(self):
         async with schema.get_connection() as db:
             await _insert_player(db, USER, gear_level=10, materials=10)
-            with patch("random.choice", return_value="efficiency"), \
-                 patch("random.randint", return_value=4):
-                await affix_manager.extract_affix(db, USER, GEAR, 10, NOW)
+            await _insert_affix(db, USER, 0, value=4)
             await db.commit()
             combat_bonuses = await affix_manager.get_affix_bonuses(db, USER, "combat")
         self.assertEqual(combat_bonuses["efficiency"], 0)

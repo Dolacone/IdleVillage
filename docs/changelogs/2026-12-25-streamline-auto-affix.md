@@ -151,7 +151,7 @@ Task 1 (carry state) -> Task 2 (direct entry) -> Task 3 (upgrade + extract)
   - AC: 強化與抽取各發送與單獨執行時相同的通知事件，順序為先強化後抽取。
   - AC: 條件不完整、未達上限且模式或次數未選定時，不執行強化與抽取。
   - AC: `attempt_upgrade` 與 `auto_affix_run` 的既有行為測試通過。
-- [ ] Task 4: 刪除 `extract_affix` 與 `AFFIX_EXTRACT_COST`（`src/managers/affix_manager.py`、`src/core/config.py`；另改 `.env.example`、`tests/support.py`、`tests/test_affix_manager.py`）
+- [x] Task 4: 刪除 `extract_affix` 與 `AFFIX_EXTRACT_COST`（`src/managers/affix_manager.py`、`src/core/config.py`；另改 `.env.example`、`tests/support.py`、`tests/test_affix_manager.py`）
   - AC: `grep -rnw "extract_affix\|AFFIX_EXTRACT_COST" src tests .env.example` 無命中。
   - AC: 以 `extract_affix` 準備資料的 `clear_affix` 等測試改用其他方式準備資料並保留原斷言；只刪除驗證 `extract_affix` 本身的測試。
 - [ ] Task 5: 刪除 `affix_extracted` 通知事件（`src/core/notification.py`；tests: `tests/test_discord_notifications.py`）

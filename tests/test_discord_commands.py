@@ -1689,7 +1689,7 @@ class TestAffixComponents(unittest.TestCase):
         from cogs.ui_renderer import build_gear_components
         rows = build_gear_components("gathering", "normal", True, self._player_gear(), gear_cap=10, max_slots=2)
         custom_ids = [c.custom_id for row in rows for c in row.children if hasattr(c, "custom_id")]
-        self.assertFalse(any("extract_affix" in cid or "clear_affix" in cid for cid in custom_ids))
+        self.assertFalse(any("clear_affix" in cid for cid in custom_ids))
 
     def test_gear_action_button_labels(self):
         from cogs.ui_renderer import build_gear_components
